@@ -27,6 +27,13 @@ from src.ui.services.http_client import HTTPClient  # noqa: E402
 KEY = "streamlit-server-trusted-hmac-key-32-bytes-test-only"
 BASE = "/api/v1/interview/sessions"
 
+# Existing Streamlit AppTest cases monkeypatch these classmethods globally.
+# Capture the real descriptors at module collection time to isolate this test.
+_ORIGINAL_START = APIClient.start_interview.__func__
+_ORIGINAL_SUBMIT = APIClient.submit_interview_answer.__func__
+_ORIGINAL_GET = APIClient.get_interview.__func__
+_ORIGINAL_MARKET = APIClient.get_market.__func__
+
 
 def bridge() -> OIDCInterviewBearerBridge:
     return OIDCInterviewBearerBridge(
@@ -120,14 +127,12 @@ def test_api_client_sends_per_request_headers_to_interview_routes_only(
 
     monkeypatch.setattr(HTTPClient, "post_json", classmethod(fake_post))
     monkeypatch.setattr(HTTPClient, "get_json", classmethod(fake_get))
-    APIClient.start_interview(
-        starting_level="JR", cv_skills=[], max_questions=3
+    _ORIGINAL_START(
+        APIClient, starting_level="JR", cv_skills=[], max_questions=3
     )
-    APIClient.submit_interview_answer(
-        session_id="opaque", answer="an answer"
-    )
-    APIClient.get_interview(session_id="opaque")
-    APIClient.get_market()
+    _ORIGINAL_SUBMIT(APIClient, session_id="opaque", answer="an answer")
+    _ORIGINAL_GET(APIClient, session_id="opaque")
+    _ORIGINAL_MARKET(APIClient)
     assert len(sent) == 4
     for item in sent[:3]:
         assert item["headers"] == {
