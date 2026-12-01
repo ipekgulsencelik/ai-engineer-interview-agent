@@ -47,6 +47,8 @@ def _verified_claims() -> dict[str, Any]:
 
 def _clear_cached_interview(*, clear_url: bool) -> None:
     st.session_state.pop("interview", None)
+    # CV analysis is candidate-specific and must never cross user sessions.
+    st.session_state.pop("cv_analysis", None)
     st.session_state.pop(_AUTH_SUBJECT_KEY, None)
     if clear_url:
         st.query_params.pop("interview", None)
@@ -93,3 +95,12 @@ def interview_api_headers() -> dict[str, str] | None:
             "Authenticated interview session required.", status_code=401
         ) from exc
     return {"Authorization": f"Bearer {token}"}
+
+
+
+def logout_interview_user() -> None:
+    """Drop candidate-specific page state before native OIDC logout."""
+    if not settings.INTERVIEW_AUTH_ENABLED:
+        return
+    _clear_cached_interview(clear_url=True)
+    st.logout()
