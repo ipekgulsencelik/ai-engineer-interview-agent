@@ -6,6 +6,7 @@ from collections import defaultdict
 from fastapi import APIRouter, HTTPException, status
 
 from src.api.dependencies.interview_dependencies import (
+    InterviewAccessDependency,
     InterviewGraphDependency,
     MarketSourceDependency,
 )
@@ -46,6 +47,7 @@ router = APIRouter(
 )
 def start_interview(
     request: StartInterviewRequest,
+    access: InterviewAccessDependency,
     graph: InterviewGraphDependency,
     market_source: MarketSourceDependency,
 ) -> StartInterviewResponse:
@@ -63,6 +65,7 @@ def start_interview(
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(422, f"Invalid interview settings: {exc}") from exc
+    access.bind(session_id)
     assert step.next_question is not None
     return StartInterviewResponse(
         session_id=session_id,
@@ -81,10 +84,12 @@ def start_interview(
 def submit_answer(
     session_id: str,
     request: SubmitAnswerRequest,
+    access: InterviewAccessDependency,
     graph: InterviewGraphDependency,
     market_source: MarketSourceDependency,
 ) -> SubmitAnswerResponse:
-    """Resume the interview graph with the answer; return the grade and next question."""
+    """Resume an authorized interview and return the next question."""
+    access.require(session_id)
     try:
         step = graph.answer(session_id, request.answer)
     except InterviewNotFoundError as exc:
@@ -115,10 +120,12 @@ def submit_answer(
 )
 def get_interview(
     session_id: str,
+    access: InterviewAccessDependency,
     graph: InterviewGraphDependency,
     market_source: MarketSourceDependency,
 ) -> InterviewSummaryResponse:
-    """Return progress, per-category scores and the answered turns."""
+    """Return only the requesting owner's interview summary."""
+    access.require(session_id)
     try:
         session = graph.session(session_id)
     except InterviewNotFoundError as exc:
