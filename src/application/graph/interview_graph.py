@@ -155,6 +155,10 @@ class InterviewGraphRunner:
         self._max_threads = max_threads if in_memory else None
         self._threads: OrderedDict[str, None] = OrderedDict()
         self._lock = threading.Lock()
+        # Bound memory even for durable stores while serializing operations on
+        # the same session within this API worker. Cross-worker leases are a
+        # separate deployment requirement.
+        self._session_locks = tuple(threading.RLock() for _ in range(64))
 
     @property
     def graph(self):
@@ -169,28 +173,62 @@ class InterviewGraphRunner:
         focus_categories: tuple[str, ...] | list[str] = (),
         max_questions: int = 15,
     ) -> InterviewStep:
-        session = self.service.start_session(
-            starting_level=starting_level,
-            cv_skills=cv_skills,
-            focus_categories=focus_categories,
-            max_questions=max_questions,
-        )
-        self._remember(session_id)
-        self._graph.invoke({"session": session_to_dict(session)}, self._config(session_id))
-        return self._step(session_id)
+        with self._session_lock(session_id):
+            session = self.service.start_session(
+                starting_level=starting_level,
+                cv_skills=cv_skills,
+                focus_categories=focus_categories,
+                max_questions=max_questions,
+            )
+            self._remember(session_id)
+            self._graph.invoke(
+                {"session": session_to_dict(session)}, self._config(session_id)
+            )
+            return self._step(session_id)
 
     def answer(self, session_id: str, answer: str) -> InterviewStep:
         if not answer.strip():
             raise InterviewSessionError("Answer cannot be empty.")
-        snapshot = self._snapshot(session_id)
-        if ASK_CANDIDATE not in snapshot.next:
-            raise InterviewSessionError("Interview is finished.")
-        self._graph.invoke(Command(resume=answer), self._config(session_id))
-        self._touch(session_id)
-        return self._step(session_id, with_result=True)
+        with self._session_lock(session_id):
+            snapshot = self._snapshot(session_id)
+            if ASK_CANDIDATE not in snapshot.next:
+                if self._recover_inflight(session_id, snapshot.next):
+                    # An answer is already checkpointed for this turn. Resume
+                    # that work rather than grading the retry payload again.
+                    self._touch(session_id)
+                    return self._step(session_id, with_result=True)
+                raise InterviewSessionError("Interview is finished.")
+            self._graph.invoke(Command(resume=answer), self._config(session_id))
+            self._touch(session_id)
+            return self._step(session_id, with_result=True)
 
     def session(self, session_id: str) -> InterviewSession:
-        return session_from_dict(self._snapshot(session_id).values["session"])
+        with self._session_lock(session_id):
+            snapshot = self._snapshot(session_id)
+            if self._recover_inflight(session_id, snapshot.next):
+                snapshot = self._snapshot(session_id)
+            return session_from_dict(snapshot.values["session"])
+
+    def _recover_inflight(
+        self, session_id: str, next_nodes: tuple[str, ...]
+    ) -> bool:
+        """Finish an already-accepted answer after a restart or failed call.
+
+        The checkpoint owns the answer; no new input is submitted. An
+        evaluator may still be called again if the process died before its
+        result was durably checkpointed. External exactly-once LLM billing
+        requires a separate idempotency ledger.
+        """
+        if not next_nodes or ASK_CANDIDATE in next_nodes:
+            return False
+        recoverable = {EVALUATE_ANSWER, UPDATE_LEVEL, SELECT_QUESTION}
+        if not set(next_nodes).issubset(recoverable):
+            raise InterviewSessionError("Unsupported interview recovery state.")
+        self._graph.invoke(None, self._config(session_id))
+        return True
+
+    def _session_lock(self, session_id: str) -> threading.RLock:
+        return self._session_locks[hash(session_id) % len(self._session_locks)]
 
     # ------------------------------------------------------------------
 
