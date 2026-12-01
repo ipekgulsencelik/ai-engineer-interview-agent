@@ -37,12 +37,9 @@ def begin_interview(started: dict[str, Any]) -> None:
     st.query_params[QUERY_KEY] = started["session_id"]
 
 
-def _restore(session_id: str) -> bool:
-    """Rebuild page state from the API after a refresh; False if unknown."""
-    try:
-        summary = APIClient.get_interview(session_id=session_id)
-    except APIClientError:
-        return False
+def _restore(session_id: str) -> None:
+    """Rebuild UI state; propagate transport errors without losing the URL."""
+    summary = APIClient.get_interview(session_id=session_id)
     st.session_state[STATE_KEY] = {
         "session_id": session_id,
         "question": summary.get("current_question"),
@@ -50,7 +47,6 @@ def _restore(session_id: str) -> bool:
         "last": None,
         "summary": summary if summary["progress"]["finished"] else None,
     }
-    return True
 
 
 class InterviewPage:
@@ -68,11 +64,22 @@ class InterviewPage:
 
         resume_id = st.query_params.get(QUERY_KEY)
         if not state.get("session_id") and resume_id:
-            if _restore(resume_id):
-                state = _state()
+            try:
+                _restore(resume_id)
+            except APIClientError as exc:
+                if exc.status_code == 404:
+                    st.query_params.pop(QUERY_KEY, None)
+                    st.info("That interview could not be found; start a new one.")
+                else:
+                    st.error(
+                        "Could not restore the interview. The resume link is "
+                        "preserved; retry when the API is available."
+                    )
+                    if st.button("Retry restoring interview"):
+                        st.rerun()
+                    return
             else:
-                st.query_params.pop(QUERY_KEY, None)
-                st.info("That interview could not be found; start a new one.")
+                state = _state()
 
         if not state.get("session_id"):
             InterviewPage._render_setup()
