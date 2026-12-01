@@ -4,6 +4,7 @@ from typing import Any
 
 import streamlit as st
 
+from src.ui.components.market_notice import load_market, render_market_notice
 from src.ui.exceptions.api_client_error import APIClientError
 from src.ui.services.api_client import APIClient
 
@@ -54,6 +55,7 @@ class InterviewPage:
 
     @staticmethod
     def _render_setup() -> None:
+        render_market_notice(load_market())
         st.write(
             "An adaptive interview: the level moves up after three strong "
             "answers in a row and down after three weak ones."
@@ -130,8 +132,12 @@ class InterviewPage:
         reasons = []
         if selection["cv_gap"] >= 1.0:
             reasons.append("not covered by your CV")
-        if selection["market"] >= 0.8:
-            reasons.append("in high market demand")
+        if selection["market"] >= 0.6:
+            if selection.get("market_source") == "job_postings":
+                reasons.append(f"asked for in {selection['market']:.0%} of recent job postings")
+            else:
+                # Bank prior, not a measurement: no percentage of postings.
+                reasons.append("a high-demand area (default estimate, no job data yet)")
         if selection["level_fit"] < 1.0:
             reasons.append("from an adjacent level")
         detail = (

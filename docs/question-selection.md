@@ -29,15 +29,18 @@ priority = 0.50 × market + 0.35 × cv_gap + 0.15 × level_fit
 
 | Term | Value |
 |---|---|
-| `market` | the question's `market_weight` (0–1). Per-category priors in the bank until JobIntel writes live weights. |
+| `market` | share of recent job postings asking for the question's category (JobIntel, see `docs/jobintel.md`); the bank's per-category priors when JobIntel has not run. |
 | `cv_gap` | **1.0** category missing from the CV or marked weak · **0.0** covered by the CV · **0.5** no CV information |
 | `level_fit` | **1.0** same level · **0.5** adjacent · **0.0** two levels apart |
 
 Consequences:
 
-- A CV gap (+0.35) outweighs the largest market difference in the bank
-  (0.50 × (0.9 − 0.5) = 0.20), so gap categories are asked first in every
-  rotation, ordered among themselves by market demand.
+- A CV gap adds 0.35, which equals a market difference of 0.70. So a gap
+  category is asked before a covered one unless the covered category is in
+  far higher demand (e.g. 90 % vs 15 % of postings). With the bank priors
+  (0.5–0.9) gaps always come first; with live JobIntel weights a rarely
+  requested gap can wait behind a category almost every posting asks for.
+  Gaps are ordered among themselves by market demand.
 - Without a CV, market demand decides the order.
 - Because the level is already a filter, `level_fit` mostly matters when the
   current level has no unasked questions left.

@@ -4,6 +4,11 @@ from typing import Any
 
 import streamlit as st
 
+from src.ui.components.market_notice import (
+    demand_label,
+    load_market,
+    render_market_notice,
+)
 from src.ui.constants.navigation import NAVIGATION_REQUEST_KEY
 from src.ui.enums.navigation_page import NavigationPage
 from src.ui.exceptions.api_client_error import APIClientError
@@ -63,10 +68,12 @@ class CVAnalysisPage:
 
         analysis = st.session_state.get(STATE_KEY)
         if analysis:
-            CVAnalysisPage._render_analysis(analysis)
+            market = load_market()
+            render_market_notice(market)
+            CVAnalysisPage._render_analysis(analysis, market)
 
     @staticmethod
-    def _render_analysis(analysis: dict[str, Any]) -> None:
+    def _render_analysis(analysis: dict[str, Any], market: dict[str, Any] | None) -> None:
         level = analysis["detected_level"]
         cols = st.columns(3)
         cols[0].metric("Detected level", LEVEL_LABELS.get(level, level))
@@ -87,7 +94,8 @@ class CVAnalysisPage:
             if not analysis["recommended_focus_areas"]:
                 st.caption("Your CV covers every area.")
             for category in analysis["recommended_focus_areas"]:
-                st.markdown(f"- {_label(category)}")
+                demand = demand_label(market, category)
+                st.markdown(f"- {_label(category)}" + (f" — {demand}" if demand else ""))
 
         if analysis.get("skills"):
             with st.expander("All skills found"):

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from functools import cached_property
 
 from src.application.parsers.candidate_profile_response_parser import (
@@ -39,8 +40,10 @@ class CVContainer(BaseContainer):
         self,
         *,
         llm_client: LLMClient | None = None,
+        market_ranking: Callable[[], tuple[str, ...] | None] | None = None,
     ) -> None:
         self._llm_client = llm_client
+        self._market_ranking = market_ranking
 
     @cached_property
     def cv_text_extractor(self) -> CVTextExtractor:
@@ -53,7 +56,7 @@ class CVContainer(BaseContainer):
 
     @cached_property
     def cv_gap_analysis_service(self) -> CVGapAnalysisService:
-        return CVGapAnalysisService()
+        return CVGapAnalysisService(market_ranking=self._market_ranking)
 
     @cached_property
     def skill_extractor(self) -> SkillExtractor:

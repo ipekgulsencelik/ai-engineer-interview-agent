@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from src.application.validators.cv_gap_analysis_service_validator import (
     CVGapAnalysisServiceValidator,
 )
@@ -20,9 +22,8 @@ from src.domain.value_objects.candidate_profile import (
 
 C = QuestionCategory
 
-# Order in which gaps are recommended, highest market demand first. Mirrors
-# the question bank's market_weight priors until JobIntel provides live
-# weights (question_weights.json).
+# Fallback order of gap recommendations (highest demand first) when JobIntel
+# has not produced question_weights.json; mirrors the question bank priors.
 MARKET_PRIORITY: tuple[QuestionCategory, ...] = (
     C.RAG,
     C.LANGCHAIN_AGENTS,
@@ -41,8 +42,23 @@ class CVGapAnalysisService:
 
     A category is covered when at least one CV skill maps to it through the
     skill taxonomy. Missing categories plus categories of self-reported weak
-    skills become the recommended interview focus, weak skills first.
+    skills become the recommended interview focus, weak skills first, each
+    group ordered by market demand (JobIntel when available).
     """
+
+    def __init__(
+        self,
+        *,
+        market_ranking: Callable[[], tuple[str, ...] | None] | None = None,
+    ) -> None:
+        self._market_ranking = market_ranking
+
+    def _priority(self) -> tuple[QuestionCategory, ...]:
+        ranked = self._market_ranking() if self._market_ranking else None
+        if not ranked:
+            return MARKET_PRIORITY
+        ordered = [QuestionCategory(c) for c in ranked if c in {str(m) for m in MARKET_PRIORITY}]
+        return (*ordered, *(c for c in MARKET_PRIORITY if c not in ordered))
 
     def analyze(
         self,
@@ -57,8 +73,9 @@ class CVGapAnalysisService:
         weak = categorize_skills(profile.weak_skills)
 
         matched = [c for c in INTERVIEW_CATEGORIES if c in covered]
-        missing = [c for c in MARKET_PRIORITY if c not in covered]
-        weak_but_listed = [c for c in MARKET_PRIORITY if c in weak and c in covered]
+        priority = self._priority()
+        missing = [c for c in priority if c not in covered]
+        weak_but_listed = [c for c in priority if c in weak and c in covered]
 
         focus = [*weak_but_listed, *missing]
 

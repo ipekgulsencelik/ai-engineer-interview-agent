@@ -36,6 +36,9 @@ class StaticLLM(LLMClient):
 
 def client_for(**container_kwargs) -> TestClient:
     container_kwargs.setdefault("use_semantic_retrieval", False)
+    # Isolate from data/market_data so committed JobIntel weights do not
+    # change the question order these tests expect.
+    container_kwargs.setdefault("market_data_directory", "/nonexistent-market-data")
     app = create_app(container_factory=lambda: ServiceContainer(**container_kwargs))
     return TestClient(app)
 

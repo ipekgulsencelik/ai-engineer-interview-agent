@@ -34,6 +34,9 @@ def _app() -> None:
     progress = {"current_level": "JR", "answered": 0, "max_questions": 1, "finished": False}
     done = {**progress, "answered": 1, "finished": True}
 
+    APIClient.get_market = classmethod(  # type: ignore[method-assign]
+        lambda cls: {"available": False, "stale": True, "categories": []}
+    )
     APIClient.start_interview = classmethod(  # type: ignore[method-assign]
         lambda cls, **_: {"session_id": "s1", "progress": progress, "question": question}
     )
@@ -62,6 +65,7 @@ def test_setup_start_answer_and_summary() -> None:
     at = AppTest.from_function(_app).run()
     assert not at.exception
     assert at.button[0].label == "Start interview"
+    assert any("No job market data yet" in i.value for i in at.info)
 
     at.button[0].click().run()
     assert any("What is RAG?" in s.value for s in at.subheader)

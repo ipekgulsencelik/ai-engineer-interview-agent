@@ -25,6 +25,9 @@ from src.api.routes.health_routes import (
 from src.api.routes.interview_routes import (
     router as interview_router,
 )
+from src.api.routes.market_routes import (
+    router as market_router,
+)
 from src.api.routes.retrieval_routes import (
     router as retrieval_router,
 )
@@ -109,6 +112,10 @@ def create_app(
 
     app.include_router(
         cv_router,
+        prefix="/api/v1",
+    )
+    app.include_router(
+        market_router,
         prefix="/api/v1",
     )
 

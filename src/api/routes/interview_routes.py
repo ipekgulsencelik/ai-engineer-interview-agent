@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException, status
 from src.api.dependencies.interview_dependencies import (
     InterviewSessionServiceDependency,
     InterviewSessionStoreDependency,
+    MarketSourceDependency,
 )
 from src.api.schemas.interview.session_schemas import (
     CategoryScore,
@@ -46,6 +47,7 @@ def start_interview(
     request: StartInterviewRequest,
     service: InterviewSessionServiceDependency,
     store: InterviewSessionStoreDependency,
+    market_source: MarketSourceDependency,
 ) -> StartInterviewResponse:
     """Start an adaptive interview and return its first question."""
     try:
@@ -62,7 +64,7 @@ def start_interview(
     return StartInterviewResponse(
         session_id=session_id,
         progress=_progress(session),
-        question=_question_view(question, selection=_selection(service, session, question)),
+        question=_question_view(question, selection=_selection(service, session, question, market_source)),
     )
 
 
@@ -75,6 +77,7 @@ def submit_answer(
     request: SubmitAnswerRequest,
     service: InterviewSessionServiceDependency,
     store: InterviewSessionStoreDependency,
+    market_source: MarketSourceDependency,
 ) -> SubmitAnswerResponse:
     """Grade the answer to the pending question and return the next one."""
     session = _load(store, session_id)
@@ -97,7 +100,7 @@ def submit_answer(
         next_question=(
             _question_view(
                 next_question,
-                selection=_selection(service, session, next_question),
+                selection=_selection(service, session, next_question, market_source),
             )
             if next_question
             else None
@@ -171,7 +174,12 @@ def _progress(session: InterviewSession) -> InterviewProgress:
     )
 
 
-def _selection(service, session: InterviewSession, question: Question) -> SelectionView | None:
+def _selection(
+    service,
+    session: InterviewSession,
+    question: Question,
+    market_source: str,
+) -> SelectionView | None:
     breakdown = service.explain(session, question)
     if not all(hasattr(breakdown, f) for f in ("market", "cv_gap", "level_fit", "final_score")):
         return None
@@ -180,6 +188,7 @@ def _selection(service, session: InterviewSession, question: Question) -> Select
         cv_gap=breakdown.cv_gap,
         level_fit=breakdown.level_fit,
         final_score=breakdown.final_score,
+        market_source=market_source,  # type: ignore[arg-type]
     )
 
 

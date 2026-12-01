@@ -7,6 +7,7 @@ from src.ui.constants.api_routes import (
     EVALUATION_ROUTE,
     CV_ANALYSIS_ROUTE,
     INTERVIEW_SESSIONS_ROUTE,
+    MARKET_ROUTE,
     NEXT_QUESTION_ROUTE,
 )
 from src.ui.constants.api_timeouts import (
@@ -118,4 +119,11 @@ class APIClient:
             content=content,
             content_type="application/pdf",
             timeout=EVALUATION_TIMEOUT_SECONDS,
+        )
+
+    @classmethod
+    def get_market(cls) -> dict[str, Any]:
+        return HTTPClient.get_json(
+            url=f"{BASE_API_URL}{MARKET_ROUTE}",
+            timeout=NEXT_QUESTION_TIMEOUT_SECONDS,
         )
