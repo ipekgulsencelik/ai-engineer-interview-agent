@@ -6,6 +6,10 @@ candidate API itself does NOT become production-public through this guard.
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Callable
+
+import anyio
 from fastapi import HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
@@ -27,6 +31,40 @@ _WORKLOAD_ROUTES = {
     ("POST", "/api/v1/evaluations"): CandidateOperation.EVALUATION,
     ("POST", "/api/v1/retrieval/next-question"): CandidateOperation.RETRIEVAL,
 }
+
+
+async def _acquire_cancellation_safe(
+    work: Callable[
+        [], tuple[CandidateAdmissionService, CandidateAdmissionLease]
+    ],
+) -> tuple[CandidateAdmissionService, CandidateAdmissionLease]:
+    """Never abandon a background commit if the requesting task is cancelled.
+
+    asyncio.shield prevents direct asyncio.Task.cancel from cancelling the
+    acquisition task. An AnyIO shield protects worker completion from outer
+    cancelled scopes. If the request is cancelled, drain acquisition and
+    release the lease before re-raising cancellation.
+    """
+    async def run() -> tuple[
+        CandidateAdmissionService, CandidateAdmissionLease
+    ]:
+        with anyio.CancelScope(shield=True):
+            return await run_in_threadpool(work)
+
+    pending = asyncio.create_task(run())
+    try:
+        return await asyncio.shield(pending)
+    except asyncio.CancelledError:
+        with anyio.CancelScope(shield=True):
+            try:
+                admission, lease = await pending
+            except Exception:
+                # No successful admission result exists to release.
+                pass
+            else:
+                with anyio.CancelScope(shield=True):
+                await run_in_threadpool(admission.release, lease)
+        raise
 
 
 class CandidateAdmissionMiddleware:
@@ -58,6 +96,7 @@ class CandidateAdmissionMiddleware:
             principal = authenticate_candidate(request, container)
             if principal is None:
                 raise CandidateAdmissionUnavailable("Verified identity required")
+
             def acquire_lease() -> tuple[
                 CandidateAdmissionService, CandidateAdmissionLease
             ]:
@@ -68,7 +107,7 @@ class CandidateAdmissionMiddleware:
                     principal=principal, operation=operation
                 )
 
-            admission, lease = await run_in_threadpool(acquire_lease)
+            admission, lease = await _acquire_cancellation_safe(acquire_lease)
         except HTTPException as exc:
             await JSONResponse(
                 {"detail": exc.detail},
