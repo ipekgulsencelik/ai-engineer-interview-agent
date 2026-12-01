@@ -16,6 +16,8 @@ from src.api.security.candidate_body_gate import effective_route_path
 from src.api.security.candidate_identity import authenticate_candidate
 from src.application.security.candidate_admission import (
     CandidateAdmissionExceeded,
+    CandidateAdmissionLease,
+    CandidateAdmissionService,
     CandidateAdmissionUnavailable,
     CandidateOperation,
 )
@@ -56,11 +58,17 @@ class CandidateAdmissionMiddleware:
             principal = authenticate_candidate(request, container)
             if principal is None:
                 raise CandidateAdmissionUnavailable("Verified identity required")
-            lease = await run_in_threadpool(
-                container.candidate_admission.admit,
-                principal=principal,
-                operation=operation,
-            )
+            def acquire_lease() -> tuple[
+                CandidateAdmissionService, CandidateAdmissionLease
+            ]:
+                # Initialize the SQLite adapter in a worker as well: first
+                # connection, WAL setup and schema checks may touch disk.
+                admission = container.candidate_admission
+                return admission, admission.admit(
+                    principal=principal, operation=operation
+                )
+
+            admission, lease = await run_in_threadpool(acquire_lease)
         except HTTPException as exc:
             await JSONResponse(
                 {"detail": exc.detail},
@@ -88,6 +96,4 @@ class CandidateAdmissionMiddleware:
         finally:
             # Includes errors and cancelled uploads. Lease expiry also
             # recovers from hard process termination, with a documented TTL.
-            await run_in_threadpool(
-                container.candidate_admission.release, lease
-            )
+            await run_in_threadpool(admission.release, lease)
