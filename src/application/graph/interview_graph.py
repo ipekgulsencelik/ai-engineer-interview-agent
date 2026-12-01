@@ -202,6 +202,13 @@ class InterviewGraphRunner:
             self._touch(session_id)
             return self._step(session_id, with_result=True)
 
+    def delete(self, session_id: str) -> None:
+        """Remove one thread via the checkpointer's supported deletion API."""
+        with self._session_lock(session_id):
+            self._checkpointer.delete_thread(session_id)
+            with self._lock:
+                self._threads.pop(session_id, None)
+
     def session(self, session_id: str) -> InterviewSession:
         with self._session_lock(session_id):
             snapshot = self._snapshot(session_id)

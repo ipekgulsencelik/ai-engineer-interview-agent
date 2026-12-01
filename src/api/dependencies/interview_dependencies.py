@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import dataclass
-from typing import Annotated, TypeAlias
+from typing import Annotated, ContextManager, TypeAlias
 
 from fastapi import Depends, HTTPException, Request, status
 
@@ -48,6 +49,11 @@ class InterviewAccessContext:
 
     principal: VerifiedInterviewPrincipal | None
     ownership: InterviewOwnershipService | None
+
+    def operation(self) -> ContextManager[None]:
+        if self.ownership is None:
+            return nullcontext()
+        return self.ownership.operation()
 
     def bind(self, session_id: str) -> None:
         if self.principal is not None and self.ownership is not None:

@@ -3,10 +3,11 @@ from __future__ import annotations
 import secrets
 from collections import defaultdict
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Response, status
 
 from src.api.dependencies.interview_dependencies import (
     InterviewAccessDependency,
+    ServiceContainerDependency,
     InterviewGraphDependency,
     MarketSourceDependency,
 )
@@ -23,6 +24,8 @@ from src.api.schemas.interview.session_schemas import (
     SubmitAnswerResponse,
     TurnView,
 )
+from src.application.security.interview_deletion import InterviewDeletionError
+from src.application.security.interview_ownership import InterviewAccessDenied
 from src.application.graph.interview_graph import (
     InterviewGraphRunner,
     InterviewNotFoundError,
@@ -55,19 +58,20 @@ def start_interview(
     session_id = secrets.token_urlsafe(16)
     # Bind first: a storage failure cannot leave an unowned graph containing
     # candidate data. Failed graph starts may leave a harmless reserved id.
-    access.bind(session_id)
-    try:
-        step = graph.start(
-            session_id=session_id,
-            starting_level=request.starting_level.value,
-            cv_skills=request.cv_skills,
-            focus_categories=request.focus_categories,
-            max_questions=request.max_questions,
-        )
-    except InterviewSessionError as exc:
-        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(422, f"Invalid interview settings: {exc}") from exc
+    with access.operation():
+        access.bind(session_id)
+        try:
+            step = graph.start(
+                session_id=session_id,
+                starting_level=request.starting_level.value,
+                cv_skills=request.cv_skills,
+                focus_categories=request.focus_categories,
+                max_questions=request.max_questions,
+            )
+        except InterviewSessionError as exc:
+            raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, f"Invalid interview settings: {exc}") from exc
     assert step.next_question is not None
     return StartInterviewResponse(
         session_id=session_id,
@@ -91,13 +95,16 @@ def submit_answer(
     market_source: MarketSourceDependency,
 ) -> SubmitAnswerResponse:
     """Resume an authorized interview and return the next question."""
-    access.require(session_id)
-    try:
-        step = graph.answer(session_id, request.answer)
-    except InterviewNotFoundError as exc:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Interview session not found.") from exc
-    except InterviewSessionError as exc:
-        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    with access.operation():
+        access.require(session_id)
+        try:
+            step = graph.answer(session_id, request.answer)
+        except InterviewNotFoundError as exc:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND, "Interview session not found."
+            ) from exc
+        except InterviewSessionError as exc:
+            raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
 
     assert step.evaluation is not None
     return SubmitAnswerResponse(
@@ -127,11 +134,14 @@ def get_interview(
     market_source: MarketSourceDependency,
 ) -> InterviewSummaryResponse:
     """Return only the requesting owner's interview summary."""
-    access.require(session_id)
-    try:
-        session = graph.session(session_id)
-    except InterviewNotFoundError as exc:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Interview session not found.") from exc
+    with access.operation():
+        access.require(session_id)
+        try:
+            session = graph.session(session_id)
+        except InterviewNotFoundError as exc:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND, "Interview session not found."
+            ) from exc
 
     by_category: dict[str, list[float]] = defaultdict(list)
     for turn in session.turns:
@@ -170,6 +180,31 @@ def get_interview(
         ],
     )
 
+
+@router.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_interview(
+    session_id: str,
+    access: InterviewAccessDependency,
+    container: ServiceContainerDependency,
+) -> Response:
+    """Erase only an authenticated owner's interview and checkpoint history."""
+    if access.principal is None or access.ownership is None:
+        # Never offer destructive operations in the unauthenticated demo.
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Interview session not found.")
+    with access.operation():
+        try:
+            container.interview_deletion.delete_owned(
+                session_id=session_id, principal=access.principal
+            )
+        except InterviewAccessDenied as exc:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND, "Interview session not found."
+            ) from exc
+        except InterviewDeletionError as exc:
+            raise HTTPException(
+                status.HTTP_503_SERVICE_UNAVAILABLE, "Interview deletion unavailable."
+            ) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 def _progress(session: InterviewSession) -> InterviewProgress:
     return InterviewProgress(
