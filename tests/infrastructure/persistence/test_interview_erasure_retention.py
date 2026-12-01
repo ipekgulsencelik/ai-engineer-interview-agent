@@ -6,7 +6,11 @@ import sqlite3
 import threading
 from pathlib import Path
 
-from src.application.security.interview_ownership import VerifiedInterviewPrincipal
+from src.application.security.interview_deletion import InterviewDeletionService
+from src.application.security.interview_ownership import (
+    InterviewOwnershipService,
+    VerifiedInterviewPrincipal,
+)
 from src.infrastructure.persistence.sqlite_interview_ownership import (
     SQLiteInterviewOwnershipRepository,
 )
@@ -94,3 +98,43 @@ def test_sqlite_operation_gate_serializes_independent_connections(
     assert not worker_b.is_alive()
     assert not errors
     assert acquired.is_set()
+
+
+def test_failed_oldest_erasure_does_not_starve_retention_batch(
+    tmp_path: Path,
+) -> None:
+    """Regression: one failed oldest thread must not block healthy later ones."""
+    path = tmp_path / "owners.sqlite"
+    old = SQLiteInterviewOwnershipRepository(path, clock=lambda: 100)
+    assert old.bind(session_id="old", principal=principal())
+    assert old.begin_delete(session_id="old", principal=principal())
+    middle = SQLiteInterviewOwnershipRepository(path, clock=lambda: 200)
+    assert middle.bind(session_id="middle", principal=principal())
+    fresh = SQLiteInterviewOwnershipRepository(path, clock=lambda: 300)
+    assert fresh.bind(session_id="fresh", principal=principal())
+
+    class SelectiveCheckpointDeleter:
+        def __init__(self) -> None:
+            self.deleted: list[str] = []
+
+        def delete(self, session_id: str) -> None:
+            if session_id == "old":
+                raise OSError("permanently failing checkpoint")
+            self.deleted.append(session_id)
+
+    checkpoints = SelectiveCheckpointDeleter()
+    service = InterviewDeletionService(
+        owners=InterviewOwnershipService(fresh), checkpoints=checkpoints
+    )
+
+    with fresh.exclusive():
+        first = service.sweep(cutoff=1000, limit=2)
+        second = service.sweep(cutoff=1000, limit=2)
+    assert first.marked == 2
+    assert first.erased == 1 and first.failed == 1
+    assert second.erased == 1 and second.failed == 1
+    assert checkpoints.deleted == ["middle", "fresh"]
+    assert fresh.pending_deletions(limit=10) == ("old",)
+    assert not fresh.is_owner(session_id="old", principal=principal())
+    assert not fresh.is_owner(session_id="middle", principal=principal())
+    assert not fresh.is_owner(session_id="fresh", principal=principal())

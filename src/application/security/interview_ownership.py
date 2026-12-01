@@ -60,6 +60,8 @@ class InterviewOwnershipPort(Protocol):
 
     def finish_delete(self, *, session_id: str) -> None: ...
 
+    def record_delete_failure(self, *, session_id: str) -> None: ...
+
     def is_owner(
         self, *, session_id: str, principal: VerifiedInterviewPrincipal
     ) -> bool: ...
@@ -88,6 +90,9 @@ class InterviewOwnershipService:
 
     def finish_delete(self, *, session_id: str) -> None:
         self._repository.finish_delete(session_id=session_id)
+
+    def record_delete_failure(self, *, session_id: str) -> None:
+        self._repository.record_delete_failure(session_id=session_id)
 
     def bind_new(
         self, *, session_id: str, principal: VerifiedInterviewPrincipal

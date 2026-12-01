@@ -45,8 +45,11 @@ INTERVIEW_AUTH_ENABLED=true INTERVIEW_AUTH_HMAC_KEY=<secret> \
 ```
 
 The command marks up to 100 expired active sessions as deleting,
-then retries up to 100 pending erasures. Re-run batches until the backlog
-is drained. The cutoff is calculated from UTC epoch seconds; the repository
+then retries up to 100 pending erasures. Failed sessions remain deny-all and
+are deprioritized using a durable retry count so healthy sessions can progress
+across batches. The CLI prints marked, erased and failed counts; a nonzero exit
+code signals any failed erasure so operators can alert and investigate. Re-run
+batches until the backlog is drained. The cutoff is calculated from UTC epoch seconds; the repository
 supports a test clock. Legacy ownership rows acquire a retention baseline
 at migration instead of being immediately purged.
 

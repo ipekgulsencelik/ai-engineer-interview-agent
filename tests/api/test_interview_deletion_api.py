@@ -113,7 +113,7 @@ def test_failed_checkpoint_erasure_is_denied_then_recovered(tmp_path: Path) -> N
         assert client.get(f"{BASE}/{session_id}", headers=auth()).status_code == 404
         graph.delete = original_delete
         with container.interview_ownership.operation():
-            assert container.interview_deletion.sweep(cutoff=-1) == 1
+            assert container.interview_deletion.sweep(cutoff=-1).erased == 1
         assert client.get(f"{BASE}/{session_id}", headers=auth()).status_code == 404
     with sqlite3.connect(tmp_path / "owners.sqlite") as conn:
         assert conn.execute(
@@ -138,5 +138,5 @@ def test_failed_finalization_stays_deny_all_until_recovered(tmp_path: Path) -> N
         assert client.get(f"{BASE}/{session_id}", headers=auth()).status_code == 404
         owner.finish_delete = original_finish
         with owner.operation():
-            assert container.interview_deletion.sweep(cutoff=-1) == 1
+            assert container.interview_deletion.sweep(cutoff=-1).erased == 1
         assert client.get(f"{BASE}/{session_id}", headers=auth()).status_code == 404

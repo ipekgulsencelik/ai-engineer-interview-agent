@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Protocol
 
 from src.application.security.interview_ownership import (
@@ -19,6 +20,13 @@ class InterviewCheckpointDeletionPort(Protocol):
 
 class InterviewDeletionError(RuntimeError):
     """Checkpoint removal failed; the owner record remains deny-all."""
+
+
+@dataclass(frozen=True, slots=True)
+class InterviewSweepResult:
+    marked: int
+    erased: int
+    failed: int
 
 
 class InterviewDeletionService:
@@ -40,24 +48,37 @@ class InterviewDeletionService:
 
     def sweep(
         self, *, cutoff: int, limit: int = 100
-    ) -> int:
-        """Recover interrupted erasures and expire old sessions.
+    ) -> InterviewSweepResult:
+        """Erase healthy sessions even if an older deletion keeps failing.
 
-        Caller holds owners.operation(); this prevents authenticated API writes
-        from racing removal. An interrupted batch leaves deny-all tombstones
-        marked deleting and can safely be retried.
+        Failed sessions remain denied and receive higher retry counts, so a
+        permanently failing oldest session cannot starve the queue.
+        Caller must hold owners.operation().
         """
-        self._owners.mark_expired_before(cutoff=cutoff, limit=limit)
+        marked = self._owners.mark_expired_before(cutoff=cutoff, limit=limit)
         pending = self._owners.pending_deletions(limit=limit)
+        erased = 0
+        failed = 0
         for session_id in pending:
-            self._purge(session_id)
-        return len(pending)
+            try:
+                self._purge(session_id)
+            except InterviewDeletionError:
+                failed += 1
+            else:
+                erased += 1
+        return InterviewSweepResult(marked=marked, erased=erased, failed=failed)
 
     def _purge(self, session_id: str) -> None:
         try:
             self._checkpoints.delete(session_id)
             self._owners.finish_delete(session_id=session_id)
         except Exception as exc:
-            # Keep the deny-all deletion marker for operator retry even if
-            # the checkpoint is gone but ownership finalization fails.
+            # Keep the deny-all deletion marker; prioritize other sessions
+            # ahead of repeatedly failing records during later sweeps.
+            try:
+                self._owners.record_delete_failure(session_id=session_id)
+            except Exception as tracking_exc:
+                raise InterviewDeletionError(
+                    "interview erasure retry tracking failed"
+                ) from tracking_exc
             raise InterviewDeletionError("interview erasure failed") from exc

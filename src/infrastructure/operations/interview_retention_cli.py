@@ -18,8 +18,13 @@ def main() -> None:
     container = ServiceContainer()
     cutoff = int(time.time()) - settings.INTERVIEW_RETENTION_DAYS * 86400
     with container.interview_ownership.operation():
-        removed = container.interview_deletion.sweep(cutoff=cutoff, limit=100)
-    print(f"Interview retention sweep: {removed} checkpoint threads erased")
+        result = container.interview_deletion.sweep(cutoff=cutoff, limit=100)
+    print(
+        f"Interview retention sweep: marked={result.marked} "
+        f"erased={result.erased} failed={result.failed}"
+    )
+    if result.failed:
+        raise SystemExit("Interview retention sweep has failed erasures; alert operator")
 
 
 if __name__ == "__main__":

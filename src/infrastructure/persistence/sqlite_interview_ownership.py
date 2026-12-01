@@ -63,7 +63,8 @@ class SQLiteInterviewOwnershipRepository:
                         tenant_id TEXT NOT NULL,
                         subject_id TEXT NOT NULL,
                         created_at INTEGER NOT NULL DEFAULT 0,
-                        state TEXT NOT NULL DEFAULT 'active'
+                        state TEXT NOT NULL DEFAULT 'active',
+                        delete_attempts INTEGER NOT NULL DEFAULT 0
                     )
                     """
                 )
@@ -79,6 +80,11 @@ class SQLiteInterviewOwnershipRepository:
                     conn.execute(
                         "ALTER TABLE interview_owners ADD COLUMN state "
                         "TEXT NOT NULL DEFAULT 'active'"
+                    )
+                if "delete_attempts" not in columns:
+                    conn.execute(
+                        "ALTER TABLE interview_owners ADD COLUMN delete_attempts "
+                        "INTEGER NOT NULL DEFAULT 0"
                     )
                 # Legacy rows get a new retention baseline on first migration.
                 conn.execute(
@@ -210,7 +216,8 @@ class SQLiteInterviewOwnershipRepository:
                     row[0] for row in conn.execute(
                         """
                         SELECT session_id FROM interview_owners
-                        WHERE state='deleting' ORDER BY created_at, session_id LIMIT ?
+                        WHERE state='deleting'
+                        ORDER BY delete_attempts, created_at, session_id LIMIT ?
                         """,
                         (limit,),
                     )
@@ -243,6 +250,24 @@ class SQLiteInterviewOwnershipRepository:
                 return len(ids)
         except sqlite3.Error as exc:
             raise InterviewOwnershipError("retention marking failed") from exc
+
+    def record_delete_failure(self, *, session_id: str) -> None:
+        _validate_session_id(session_id)
+        try:
+            with closing(self._connect()) as conn, conn:
+                conn.execute("BEGIN IMMEDIATE")
+                cursor = conn.execute(
+                    """
+                    UPDATE interview_owners
+                    SET delete_attempts = delete_attempts + 1
+                    WHERE session_id=? AND state='deleting'
+                    """,
+                    (session_id,),
+                )
+                if cursor.rowcount != 1:
+                    raise InterviewOwnershipError("failed deletion marker missing")
+        except sqlite3.Error as exc:
+            raise InterviewOwnershipError("cannot record deletion failure") from exc
 
     def finish_delete(self, *, session_id: str) -> None:
         _validate_session_id(session_id)
