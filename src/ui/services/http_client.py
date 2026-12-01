@@ -26,12 +26,17 @@ class HTTPClient:
         url: str,
         payload: dict[str, Any],
         timeout: int,
+        headers: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         try:
+            extra: dict[str, Any] = {}
+            if headers is not None:
+                extra["headers"] = headers
             response = cls._session.post(
                 url,
                 json=payload,
                 timeout=timeout,
+                **extra,
             )
 
             response.raise_for_status()
@@ -51,11 +56,16 @@ class HTTPClient:
         *,
         url: str,
         timeout: int,
+        headers: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         try:
+            extra: dict[str, Any] = {}
+            if headers is not None:
+                extra["headers"] = headers
             response = cls._session.get(
                 url,
                 timeout=timeout,
+                **extra,
             )
             response.raise_for_status()
             return APIResponseValidator.validate_json_object(
