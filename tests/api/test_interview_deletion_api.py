@@ -120,3 +120,23 @@ def test_failed_checkpoint_erasure_is_denied_then_recovered(tmp_path: Path) -> N
             "SELECT count(*) FROM interview_owners WHERE session_id=?",
             (session_id,),
         ).fetchone()[0] == 0
+
+
+def test_failed_finalization_stays_deny_all_until_recovered(tmp_path: Path) -> None:
+    with client_on(tmp_path) as client:
+        started = client.post(BASE, headers=auth(), json={"max_questions": 2})
+        session_id = started.json()["session_id"]
+        container = client.app.state.container
+        owner = container.interview_ownership
+        original_finish = owner.finish_delete
+
+        def broken(*, session_id: str) -> None:
+            raise OSError("injected finalization failure")
+
+        owner.finish_delete = broken
+        assert client.delete(f"{BASE}/{session_id}", headers=auth()).status_code == 503
+        assert client.get(f"{BASE}/{session_id}", headers=auth()).status_code == 404
+        owner.finish_delete = original_finish
+        with owner.operation():
+            assert container.interview_deletion.sweep(cutoff=-1) == 1
+        assert client.get(f"{BASE}/{session_id}", headers=auth()).status_code == 404

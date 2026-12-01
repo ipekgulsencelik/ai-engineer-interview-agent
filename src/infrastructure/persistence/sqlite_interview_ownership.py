@@ -107,11 +107,14 @@ class SQLiteInterviewOwnershipRepository:
         All API session reads, starts, answers and deletion must take this lock.
         Do not use direct graph access from other applications or replicas.
         """
+        conn: sqlite3.Connection | None = None
         try:
             conn = sqlite3.connect(self._gate_path, timeout=120.0)
             conn.execute("PRAGMA busy_timeout=120000")
             conn.execute("BEGIN IMMEDIATE")
         except sqlite3.Error as exc:
+            if conn is not None:
+                conn.close()
             raise InterviewOwnershipError("interview operation lock unavailable") from exc
         try:
             yield

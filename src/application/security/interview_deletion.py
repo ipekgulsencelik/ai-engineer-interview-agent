@@ -56,6 +56,8 @@ class InterviewDeletionService:
     def _purge(self, session_id: str) -> None:
         try:
             self._checkpoints.delete(session_id)
+            self._owners.finish_delete(session_id=session_id)
         except Exception as exc:
+            # Keep the deny-all deletion marker for operator retry even if
+            # the checkpoint is gone but ownership finalization fails.
             raise InterviewDeletionError("interview erasure failed") from exc
-        self._owners.finish_delete(session_id=session_id)
