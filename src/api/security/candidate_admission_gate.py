@@ -45,6 +45,7 @@ async def _acquire_cancellation_safe(
     cancelled scopes. If the request is cancelled, drain acquisition and
     release the lease before re-raising cancellation.
     """
+
     async def run() -> tuple[
         CandidateAdmissionService, CandidateAdmissionLease
     ]:
@@ -62,7 +63,6 @@ async def _acquire_cancellation_safe(
                 # No successful admission result exists to release.
                 pass
             else:
-                with anyio.CancelScope(shield=True):
                 await run_in_threadpool(admission.release, lease)
         raise
 
@@ -135,4 +135,5 @@ class CandidateAdmissionMiddleware:
         finally:
             # Includes errors and cancelled uploads. Lease expiry also
             # recovers from hard process termination, with a documented TTL.
-            await run_in_threadpool(admission.release, lease)
+            with anyio.CancelScope(shield=True):
+                await run_in_threadpool(admission.release, lease)
