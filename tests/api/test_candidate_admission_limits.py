@@ -11,6 +11,9 @@ from types import SimpleNamespace
 
 import pytest
 
+from fastapi.testclient import TestClient
+
+from src.api.app import create_app
 from src.api.security.candidate_admission_gate import CandidateAdmissionMiddleware
 from src.application.security.candidate_admission import (
     CandidateAdmissionExceeded,
@@ -20,6 +23,7 @@ from src.application.security.candidate_admission import (
     CandidateOperation,
 )
 from src.application.security.interview_ownership import VerifiedInterviewPrincipal
+from src.config.settings import settings
 from src.infrastructure.containers.service_container import ServiceContainer
 from src.infrastructure.persistence.sqlite_candidate_admission_repository import (
     SQLiteCandidateAdmissionRepository,
@@ -266,3 +270,76 @@ def test_admission_config_rejects_unauthenticated_and_inmemory(tmp_path: Path) -
             interview_auth_key=KEY,
             candidate_admission_db_path=":memory:",
         )
+
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    ["/api/v1/evaluations", "/api/v1/retrieval/next-question"],
+)
+def test_json_candidate_endpoints_enforce_quota_before_schema_parse(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, endpoint: str
+) -> None:
+    monkeypatch.setattr(settings, "ENV", "development")
+    container = _container(tmp_path)
+    tight = CandidateAdmissionPolicy(1, 2, 1, 3, window_seconds=60)
+    container.candidate_admission = CandidateAdmissionService(
+        SQLiteCandidateAdmissionRepository(tmp_path / "admission.sqlite"),
+        policies={
+            CandidateOperation.EVALUATION: tight,
+            CandidateOperation.RETRIEVAL: tight,
+        },
+    )
+    with TestClient(create_app(container_factory=lambda: container)) as client:
+        unauth = client.post(endpoint, json={})
+        assert unauth.status_code == 401
+        first = client.post(endpoint, headers=auth(), json={})
+        assert first.status_code == 422, first.text
+        second = client.post(endpoint, headers=auth(), json={})
+        assert second.status_code == 429, second.text
+        assert int(second.headers["retry-after"]) > 0
+
+
+def test_production_denies_candidate_route_before_any_admission(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "ENV", "production")
+    container = _container(tmp_path)
+    with TestClient(create_app(container_factory=lambda: container)) as client:
+        response = client.post(
+            "/api/v1/cv/analyze", headers=auth(), content=b"%PDF-test"
+        )
+        assert response.status_code == 404
+    with sqlite3.connect(tmp_path / "admission.sqlite") as conn:
+        assert conn.execute(
+            "SELECT COUNT(*) FROM candidate_admission_attempts"
+        ).fetchone()[0] == 0
+
+
+def test_admission_store_failure_returns_503_before_body_read(
+    tmp_path: Path,
+) -> None:
+    container = _container(tmp_path)
+
+    class UnavailableRepo:
+        def acquire(self, **kwargs):
+            raise CandidateAdmissionUnavailable("Storage offline")
+
+        def release(self, *, lease):
+            raise AssertionError("No lease was issued")
+
+    container.candidate_admission = CandidateAdmissionService(
+        UnavailableRepo()  # type: ignore[arg-type]
+    )
+
+    async def forbidden_app(*args):
+        raise AssertionError("Fail-closed admission leaked into service")
+
+    response, reads = asyncio.run(
+        _send_request(
+            CandidateAdmissionMiddleware(forbidden_app),
+            _scope(container, bearer=auth()["Authorization"]),
+        )
+    )
+    assert response[0]["status"] == 503
+    assert reads == 0
