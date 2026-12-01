@@ -240,6 +240,12 @@ class Settings(BaseSettings):
     INTERVIEW_OWNERSHIP_DB_PATH: str = "data/app/interview-owners.sqlite"
     INTERVIEW_RETENTION_DAYS: int = 30
 
+    # Staging-only candidate API admission policy. Production candidate routes
+    # remain denied until full owner authorization and isolated PDF processing.
+    CANDIDATE_ADMISSION_ENABLED: bool = False
+    CANDIDATE_ADMISSION_DB_PATH: str = "data/app/candidate-admission.sqlite"
+
+
     # Trusted Streamlit-server bridge from native st.login/st.user OIDC to
     # the first-party interview API bearer token. These identifiers must
     # match the configured and verified provider; no default identity exists.
