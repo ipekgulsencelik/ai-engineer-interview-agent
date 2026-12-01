@@ -61,6 +61,13 @@ class HTTPClient:
             return APIResponseValidator.validate_json_object(
                 value=response.json(),
             )
+        except requests.HTTPError as exc:
+            raise APIClientError(
+                "API request failed.",
+                status_code=(
+                    exc.response.status_code if exc.response is not None else None
+                ),
+            ) from exc
         except requests.RequestException as exc:
             raise APIClientError(
                 "API request failed.",

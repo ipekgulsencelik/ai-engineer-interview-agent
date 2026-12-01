@@ -45,6 +45,7 @@ class FakeLLM(LLMClient):
 def client(**kwargs) -> TestClient:
     kwargs.setdefault("use_semantic_retrieval", False)
     kwargs.setdefault("market_data_directory", "/nonexistent-market-data")
+    kwargs.setdefault("interview_db_path", None)
     return TestClient(create_app(container_factory=lambda: ServiceContainer(**kwargs)))
 
 

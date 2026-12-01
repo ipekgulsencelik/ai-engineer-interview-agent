@@ -12,7 +12,7 @@ from src.ui.components.market_notice import (
 from src.ui.constants.navigation import NAVIGATION_REQUEST_KEY
 from src.ui.enums.navigation_page import NavigationPage
 from src.ui.exceptions.api_client_error import APIClientError
-from src.ui.pages.interview_page import STATE_KEY as INTERVIEW_STATE_KEY
+from src.ui.pages.interview_page import begin_interview
 from src.ui.services.api_client import APIClient
 
 STATE_KEY = "cv_analysis"
@@ -124,11 +124,6 @@ class CVAnalysisPage:
             st.error(f"Could not start the interview: {exc}")
             return
 
-        st.session_state[INTERVIEW_STATE_KEY] = {
-            "session_id": started["session_id"],
-            "question": started["question"],
-            "progress": started["progress"],
-            "last": None,
-        }
+        begin_interview(started)
         st.session_state[NAVIGATION_REQUEST_KEY] = NavigationPage.INTERVIEW
         st.rerun()

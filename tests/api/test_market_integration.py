@@ -35,6 +35,7 @@ def client(market_dir: Path) -> TestClient:
             container_factory=lambda: ServiceContainer(
                 use_semantic_retrieval=False,
                 market_data_directory=market_dir,
+                interview_db_path=None,
             )
         )
     )

@@ -43,7 +43,32 @@ Generate the diagram from the code with
   round-trip the frozen, slotted domain dataclasses: tuples become lists and the
   nested evaluation result comes back as `None`, without an error.
   `session_codec.py` converts sessions explicitly; a test checks the round trip.
-- **Checkpointer.** `InMemorySaver`, bounded to 1000 interviews (oldest
-  evicted). Interviews are lost on restart. A durable checkpointer (SQLite or
-  Postgres) can replace it without changing the graph; that is the persistence
-  step of Faz 4.
+- **Checkpointer.** SQLite by default (`INTERVIEW_DB_PATH`, default
+  `data/app/interviews.sqlite`, WAL mode, git-ignored): interviews survive API
+  restarts. The UI keeps the interview id in the URL (`?interview=<id>`), so a
+  browser refresh resumes at the same question via `GET /sessions/{id}`
+  (`current_question`). An empty `INTERVIEW_DB_PATH` keeps interviews in memory
+  (bounded to 1000, oldest evicted), as the tests do.
+- **Data.** The database holds candidate answers, which are personal data, and
+  every graph step is a checkpoint (about 170 KB per 4-answer interview).
+  Retention/deletion arrives with user accounts; until then, delete the file
+  to erase all interviews.
+- **Access.** There are no accounts yet: the interview id (128 random bits) is
+  the only key. Anyone with an interview link can read and continue that
+  interview, so do not share it. User accounts will bind interviews to their
+  owner.
+
+- **Crash recovery.** If a stored checkpoint stops in `evaluate_answer`,
+  `update_level`, or `select_question` after a submitted answer, the
+  runner resumes from that persisted state on session lookup or answer retry.
+  A retry does **not** replace the previously checkpointed answer. Session
+  operations are serialized per interview **within one API worker** using
+  bounded striped locks; a multi-worker deployment still needs distributed
+  locking/leases and request idempotency.
+- **Exactly-once caveat.** An external LLM call completed just before a crash
+  may run a second time if its result was not yet checkpointed. A durable
+  evaluation idempotency ledger is still needed to guarantee that paid
+  inference is never repeated.
+- **Browser outages.** The Streamlit page retains the URL's interview id
+  and offers retry for connection failures or non-404 API errors. Only a
+  confirmed 404 clears the invalid id.

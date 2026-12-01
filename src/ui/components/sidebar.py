@@ -21,6 +21,11 @@ class Sidebar:
 
     @staticmethod
     def render() -> NavigationPage:
+        # Opening a link with ?interview=<id> (or refreshing during an
+        # interview) lands on the interview page, which resumes it.
+        if NAVIGATION_STATE_KEY not in st.session_state and st.query_params.get("interview"):
+            st.session_state[NAVIGATION_REQUEST_KEY] = NavigationPage.INTERVIEW
+
         requested = st.session_state.pop(NAVIGATION_REQUEST_KEY, None)
         if requested is not None:
             st.session_state[NAVIGATION_STATE_KEY] = requested

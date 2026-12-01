@@ -40,3 +40,6 @@ data/chroma_retrieval_test/
 # recruiter names or e-mails. Commit only the derived aggregates
 # (question_weights.json, job_trends_history.json).
 data/market_data/job_postings.json
+
+# Application database (interview state incl. candidate answers = personal data).
+data/app/
