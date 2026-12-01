@@ -214,3 +214,36 @@ def test_authenticated_cv_upload_never_follows_redirect(
     assert observed[0]["headers"]["Authorization"] == (
         "Bearer short-lived-api-token"
     )
+
+
+@pytest.mark.parametrize("method", ["post_json", "get_json"])
+def test_authenticated_json_http_requests_refuse_redirects(
+    monkeypatch: pytest.MonkeyPatch, method: str
+) -> None:
+    from src.ui.exceptions.api_client_error import APIClientError
+
+    observed: list[dict[str, Any]] = []
+
+    class Redirect:
+        status_code = 302
+
+        def raise_for_status(self) -> None:
+            pass
+
+    def fake_request(url: str, **kwargs: Any) -> Redirect:
+        observed.append({"url": url, **kwargs})
+        return Redirect()
+
+    target = "post" if method == "post_json" else "get"
+    monkeypatch.setattr(HTTPClient._session, target, fake_request)
+    kwargs: dict[str, Any] = {
+        "url": "https://api.example.test/api/v1/evaluations",
+        "timeout": 10,
+        "headers": {"Authorization": "Bearer ephemeral-secret"},
+    }
+    if method == "post_json":
+        kwargs["payload"] = {"answer": "hello"}
+    with pytest.raises(APIClientError) as exc:
+        getattr(HTTPClient, method)(**kwargs)
+    assert exc.value.status_code == 302
+    assert observed[0]["allow_redirects"] is False

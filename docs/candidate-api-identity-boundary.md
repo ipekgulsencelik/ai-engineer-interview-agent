@@ -80,3 +80,11 @@ deployment mounted under `/interview` still blocks unauthenticated CV
 requests **before the body is read**. Prefix-like names such as
 `/interview-like` must not be stripped. Reverse-proxy acceptance tests
 must exercise the exact forwarded root-path configuration.
+
+## Redirect security
+
+All authenticated JSON API requests (interview, standalone evaluation,
+retrieval) and CV multipart uploads **disable HTTP redirects** while carrying
+a signed bearer token. A 3xx response is rejected rather than attempting to
+deliver credentials or candidate content to another origin. Public demo
+requests without authentication preserve their previous redirect behavior.
