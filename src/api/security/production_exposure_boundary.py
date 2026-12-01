@@ -51,11 +51,16 @@ class ProductionExposureBoundaryMiddleware:
     async def __call__(
         self, scope: Scope, receive: Receive, send: Send
     ) -> None:
+        production = settings.ENV.strip().lower() in {"prod", "production"}
+        if scope["type"] == "websocket" and production:
+            # A future websocket route must not bypass the HTTP allowlist.
+            await send({"type": "websocket.close", "code": 1008})
+            return
         if scope["type"] != "http":
             await self._app(scope, receive, send)
             return
 
-        if settings.ENV.strip().lower() in {"prod", "production"}:
+        if production:
             method = scope.get("method")
             path = scope.get("path")
             if (

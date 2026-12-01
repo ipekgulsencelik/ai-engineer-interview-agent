@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from src.api.app import create_app
 from src.api.security.production_exposure_boundary import (
@@ -126,13 +127,13 @@ def test_unknown_future_endpoint_is_not_implicitly_exposed(
         )
     )
 
-    @app.get("/api/v1/interview/sessions/unauthorized-new-feature")
+    @app.get("/api/v1/interview/unauthorized-new-feature")
     def insecure_new_endpoint() -> dict[str, bool]:
         raise AssertionError("Production middleware did not block future route")
 
     with TestClient(app) as client:
         assert client.get(
-            "/api/v1/interview/sessions/unauthorized-new-feature"
+            "/api/v1/interview/unauthorized-new-feature"
         ).status_code == 404
 
 
@@ -146,3 +147,29 @@ def test_local_demo_endpoints_unchanged(
         assert client.get("/openapi.json").status_code == 200
         response = client.get("/api/v1/market")
         assert response.status_code == 200, response.text
+
+
+def test_production_does_not_expose_future_websocket_routes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "ENV", "production")
+    app = create_app(
+        container_factory=lambda: ServiceContainer(
+            use_semantic_retrieval=False,
+            market_data_directory=tmp_path / "missing-market",
+            interview_auth_enabled=True,
+            interview_auth_key=KEY,
+            interview_db_path=tmp_path / "interviews.sqlite",
+            interview_ownership_db_path=tmp_path / "owners.sqlite",
+        )
+    )
+
+    @app.websocket("/api/v1/interview/private-stream")
+    async def insecure_new_websocket() -> None:
+        raise AssertionError("Unprotected websocket route was reached")
+
+    with TestClient(app) as client:
+        with pytest.raises(WebSocketDisconnect) as exc:
+            with client.websocket_connect("/api/v1/interview/private-stream"):
+                pass
+        assert exc.value.code == 1008

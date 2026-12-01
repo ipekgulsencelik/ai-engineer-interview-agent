@@ -31,9 +31,8 @@ production until independent protection is merged.
 The gate is ASGI middleware at the composition root, so ordinary HTTP routes
 cannot bypass it via query params or newly registered routers. It does not
 replace network restrictions, HTTPS termination, origin protection, rate
-limiting, egress rules, CSRF controls or IdP session revocation. It does
-not define an authorization policy for external websocket endpoints:
-**do not expose websockets until a separate websocket auth gate exists**.
+limiting, egress rules, CSRF controls or IdP session revocation. It rejects all websocket requests in production (code 1008) until
+a separately authorized websocket route can be safely designed.
 
 `ENV=development` retains the local demo behavior. The operator MUST set
 `ENV=production` in any real deployment and `INTERVIEW_AUTH_ENABLED=true`.
