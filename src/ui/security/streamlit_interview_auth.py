@@ -10,6 +10,7 @@ from typing import Any
 
 import streamlit as st
 
+from src.config.environment import is_production_environment
 from src.config.settings import settings
 from src.ui.constants.api_routes import BASE_API_URL
 from src.ui.exceptions.api_client_error import APIClientError
@@ -57,7 +58,7 @@ def _clear_cached_interview(*, clear_url: bool) -> None:
 def require_interview_login() -> bool:
     """Gate the UI before any page renders personal interview data."""
     if not settings.INTERVIEW_AUTH_ENABLED:
-        if settings.ENV.lower() in {"prod", "production"}:
+        if is_production_environment(settings.ENV):
             _clear_cached_interview(clear_url=True)
             st.error("Interview authentication must be enabled in production.")
             return False
@@ -91,7 +92,7 @@ def require_interview_login() -> bool:
 def interview_api_headers() -> dict[str, str] | None:
     """Mint per-request server-only bearer, never cache the JWT in UI state."""
     if not settings.INTERVIEW_AUTH_ENABLED:
-        if settings.ENV.lower() in {"prod", "production"}:
+        if is_production_environment(settings.ENV):
             raise APIClientError("Interview authentication is required.")
         return None
     try:

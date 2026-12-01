@@ -106,3 +106,12 @@ def test_native_streamlit_oidc_dependencies_are_installed() -> None:
     from authlib.integrations.starlette_client import OAuth
 
     assert OAuth is not None
+
+
+def test_whitespace_normalized_production_cannot_bypass_ui_auth(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "ENV", " production ")
+    monkeypatch.setattr(settings, "INTERVIEW_AUTH_ENABLED", False)
+    with pytest.raises(APIClientError, match="required"):
+        auth_ui.interview_api_headers()
