@@ -26,6 +26,10 @@ from src.infrastructure.containers.service_container import (  # noqa: E402
 from src.infrastructure.persistence.sqlite_interview_ownership import (  # noqa: E402
     SQLiteInterviewOwnershipRepository,
 )
+from src.infrastructure.security.interview_token_verifier import (  # noqa: E402
+    HMACInterviewTokenVerifier,
+    InterviewAuthenticationError,
+)
 
 BASE = "/api/v1/interview/sessions"
 KEY = "test-only-32-byte-interview-authentication-key-not-for-production"
@@ -256,3 +260,78 @@ def test_malformed_session_id_is_non_enumerating_not_server_error(
         assert client.get(
             f"{BASE}/invalid%20session", headers=auth()
         ).status_code == 404
+
+
+
+@pytest.mark.parametrize(
+    ("claim", "value"),
+    [
+        ("subject", "\\ud800"),
+        ("subject", "\\udfff"),
+        ("tenant", "\\ud800"),
+        ("tenant", "\\udfff"),
+    ],
+)
+def test_signed_unpaired_surrogate_claims_get_401_not_500(
+    tmp_path: Path, claim: str, value: str
+) -> None:
+    # JSON encoding intentionally produces escaped surrogate bytes, so this
+    # is a correctly signed JWT with an unpersistable identity claim.
+    invalid_claim = chr(int(value.removeprefix("\\u"), 16))
+    kwargs = {claim: invalid_claim}
+    with app_on(tmp_path) as client:
+        response = client.post(
+            BASE,
+            json={"max_questions": 2},
+            headers=auth(**kwargs),
+        )
+        assert response.status_code == 401, response.text
+        assert response.headers["www-authenticate"] == "Bearer"
+
+
+@pytest.mark.parametrize(
+    "bad_claims_segment",
+    ["a+b", "a/b", "a=b"],
+)
+def test_non_base64url_claims_segment_gets_401(
+    tmp_path: Path, bad_claims_segment: str
+) -> None:
+    header = _b64(b'{"alg":"HS256","typ":"JWT"}')
+    malformed = f"{header}.{bad_claims_segment}.AAAA"
+    with app_on(tmp_path) as client:
+        response = client.get(
+            f"{BASE}/unknown-session",
+            headers={"Authorization": f"Bearer {malformed}"},
+        )
+        assert response.status_code == 401, response.text
+        assert response.headers["www-authenticate"] == "Bearer"
+
+
+def test_verified_principal_rejects_unpaired_unicode_surrogates() -> None:
+    with pytest.raises(ValueError, match="subject_id"):
+        VerifiedInterviewPrincipal(
+            issuer="interview-agent-local",
+            tenant_id="tenant-a",
+            subject_id=chr(0xD800),
+        )
+    with pytest.raises(ValueError, match="tenant_id"):
+        VerifiedInterviewPrincipal(
+            issuer="interview-agent-local",
+            tenant_id=chr(0xDFFF),
+            subject_id="alice",
+        )
+
+
+
+@pytest.mark.parametrize("invalid_claims", ["é", "☃", chr(0xD800)])
+def test_verifier_rejects_nonascii_claim_segment_before_encoding(
+    invalid_claims: str,
+) -> None:
+    header = _b64(b'{"alg":"HS256","typ":"JWT"}')
+    verifier = HMACInterviewTokenVerifier(
+        signing_key=KEY,
+        issuer="interview-agent-local",
+        audience="interview-api",
+    )
+    with pytest.raises(InterviewAuthenticationError, match="invalid bearer"):
+        verifier.authenticate(f"{header}.{invalid_claims}.AAAA")

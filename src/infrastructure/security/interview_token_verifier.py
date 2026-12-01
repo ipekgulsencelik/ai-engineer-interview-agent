@@ -74,7 +74,12 @@ class HMACInterviewTokenVerifier:
         ):
             raise InterviewAuthenticationError("invalid bearer credential")
         header_b64, claims_b64, signature_b64 = token.split(".")
-        if not signature_b64 or _PART.fullmatch(signature_b64) is None:
+        if (
+            not signature_b64
+            or _PART.fullmatch(signature_b64) is None
+            or not claims_b64
+            or _PART.fullmatch(claims_b64) is None
+        ):
             raise InterviewAuthenticationError("invalid bearer credential")
         header = _decode_json(header_b64)
         if header != {"alg": "HS256", "typ": "JWT"}:
