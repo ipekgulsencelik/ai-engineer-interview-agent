@@ -16,7 +16,7 @@ Deletion is unavailable to the unauthenticated demo (404).
 An atomic state change active -> deleting **precedes** any checkpoint
 erasure. GET and POST deny every deleting session. LangGraph
 `BaseCheckpointSaver.delete_thread()` erases the checkpoint history,
-blobs and writes; on success, the owner identity row is removed and a
+optional blob records and writes when supported by the installed saver; on success, the owner identity row is removed and a
 non-PII session-ID tombstone prevents future rebinding. If deleting
 checkpoints fails, a recoverable deleting marker remains, access is denied,
 and DELETE reports 503. Operators must retry through the sweep command.
