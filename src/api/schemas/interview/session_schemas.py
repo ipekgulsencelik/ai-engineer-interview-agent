@@ -95,6 +95,9 @@ class TurnView(BaseModel):
 class InterviewSummaryResponse(BaseModel):
     session_id: str
     progress: InterviewProgress
+    # The question waiting for an answer, so a client can resume after a
+    # restart or browser refresh. None when the interview is finished.
+    current_question: QuestionView | None = None
     average_score: float | None
     categories: list[CategoryScore]
     turns: list[TurnView]

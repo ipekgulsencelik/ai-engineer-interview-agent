@@ -116,6 +116,7 @@ def submit_answer(
 def get_interview(
     session_id: str,
     graph: InterviewGraphDependency,
+    market_source: MarketSourceDependency,
 ) -> InterviewSummaryResponse:
     """Return progress, per-category scores and the answered turns."""
     try:
@@ -128,9 +129,15 @@ def get_interview(
         by_category[str(turn.question.category)].append(turn.evaluation.score)
 
     scores = session.scores
+    pending = session.pending_question
     return InterviewSummaryResponse(
         session_id=session_id,
         progress=_progress(session),
+        current_question=(
+            _question_view(pending, selection=_selection(graph, session, pending, market_source))
+            if pending
+            else None
+        ),
         average_score=round(sum(scores) / len(scores), 2) if scores else None,
         categories=sorted(
             (

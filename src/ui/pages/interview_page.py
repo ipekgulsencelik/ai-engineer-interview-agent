@@ -12,12 +12,45 @@ LEVELS = ("JR", "MID", "SENIOR")
 STATE_KEY = "interview"
 
 
+# URL query parameter holding the interview id, so a browser refresh (which
+# clears st.session_state) can resume the interview from the API.
+QUERY_KEY = "interview"
+
+
 def _state() -> dict[str, Any]:
     return st.session_state.setdefault(STATE_KEY, {})
 
 
 def _reset() -> None:
     st.session_state[STATE_KEY] = {}
+    st.query_params.pop(QUERY_KEY, None)
+
+
+def begin_interview(started: dict[str, Any]) -> None:
+    """Store a newly started interview in the session and in the URL."""
+    st.session_state[STATE_KEY] = {
+        "session_id": started["session_id"],
+        "question": started["question"],
+        "progress": started["progress"],
+        "last": None,
+    }
+    st.query_params[QUERY_KEY] = started["session_id"]
+
+
+def _restore(session_id: str) -> bool:
+    """Rebuild page state from the API after a refresh; False if unknown."""
+    try:
+        summary = APIClient.get_interview(session_id=session_id)
+    except APIClientError:
+        return False
+    st.session_state[STATE_KEY] = {
+        "session_id": session_id,
+        "question": summary.get("current_question"),
+        "progress": summary["progress"],
+        "last": None,
+        "summary": summary if summary["progress"]["finished"] else None,
+    }
+    return True
 
 
 class InterviewPage:
@@ -32,6 +65,14 @@ class InterviewPage:
     def render() -> None:
         st.title("AI Engineer Interview")
         state = _state()
+
+        resume_id = st.query_params.get(QUERY_KEY)
+        if not state.get("session_id") and resume_id:
+            if _restore(resume_id):
+                state = _state()
+            else:
+                st.query_params.pop(QUERY_KEY, None)
+                st.info("That interview could not be found; start a new one.")
 
         if not state.get("session_id"):
             InterviewPage._render_setup()
@@ -78,12 +119,7 @@ class InterviewPage:
             st.error("Could not reach the interview API. Is it running on port 8000?")
             return
 
-        _state().update(
-            session_id=started["session_id"],
-            question=started["question"],
-            progress=started["progress"],
-            last=None,
-        )
+        begin_interview(started)
         st.rerun()
 
     @staticmethod

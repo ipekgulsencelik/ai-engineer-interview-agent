@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from functools import cached_property
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from src.application.ports.llm_client import LLMClient
 from src.config.settings import settings
@@ -37,6 +37,9 @@ if TYPE_CHECKING:
     from src.infrastructure.containers.retrieval_container import RetrievalContainer
 
 
+_FROM_SETTINGS: Any = object()
+
+
 def _groq_client_factory() -> LLMClient:
     from src.infrastructure.llm.groq_llm_client import GroqLLMClient
 
@@ -68,6 +71,7 @@ class ServiceContainer:
         chroma_persist_directory: str | None = None,
         use_semantic_retrieval: bool = True,
         market_data_directory: Path | str = DEFAULT_MARKET_DIR,
+        interview_db_path: Path | str | None = _FROM_SETTINGS,
     ) -> None:
         if llm_client_factory is None and settings.GROQ_API_KEY.strip():
             llm_client_factory = _groq_client_factory
@@ -77,6 +81,10 @@ class ServiceContainer:
         self._chroma_persist_directory = chroma_persist_directory
         self._use_semantic_retrieval = use_semantic_retrieval
         self._market_data_directory = Path(market_data_directory)
+        # None or "" keeps interviews in memory (tests, demos).
+        self._interview_db_path = (
+            settings.INTERVIEW_DB_PATH if interview_db_path is _FROM_SETTINGS else interview_db_path
+        )
 
     @cached_property
     def market_weights(self) -> MarketWeightsProvider:
@@ -155,8 +163,14 @@ class ServiceContainer:
     def interview_graph(self) -> InterviewGraphRunner:
         """Interviews run on the LangGraph state machine (one thread each)."""
         from src.application.graph.interview_graph import InterviewGraphRunner
+        from src.infrastructure.persistence.interview_checkpointer import (
+            build_interview_checkpointer,
+        )
 
-        return InterviewGraphRunner(self.interview_session_service)
+        return InterviewGraphRunner(
+            self.interview_session_service,
+            checkpointer=build_interview_checkpointer(self._interview_db_path),
+        )
 
     @property
     def answer_evaluation_service(self) -> AnswerEvaluationService:

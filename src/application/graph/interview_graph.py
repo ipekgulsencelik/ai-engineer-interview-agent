@@ -135,9 +135,10 @@ class InterviewGraphRunner:
     """
     Runs interviews on the graph, one LangGraph thread per interview.
 
-    With the default in-memory checkpointer interviews live in this process
-    (bounded to max_threads, oldest evicted). A durable checkpointer makes
-    them survive restarts (Faz 4).
+    With the in-memory checkpointer interviews live in this process, bounded
+    to max_threads (oldest evicted). With a durable checkpointer (SQLite)
+    they survive restarts and are never evicted here: this process only knows
+    the interviews it started, not those created before a restart.
     """
 
     def __init__(
@@ -145,12 +146,13 @@ class InterviewGraphRunner:
         service: InterviewSessionService,
         *,
         checkpointer: BaseCheckpointSaver | None = None,
-        max_threads: int = DEFAULT_MAX_THREADS,
+        max_threads: int | None = DEFAULT_MAX_THREADS,
     ) -> None:
         self.service = service
         self._checkpointer = checkpointer or InMemorySaver()
         self._graph = build_interview_graph(service, checkpointer=self._checkpointer)
-        self._max_threads = max_threads
+        in_memory = isinstance(self._checkpointer, InMemorySaver)
+        self._max_threads = max_threads if in_memory else None
         self._threads: OrderedDict[str, None] = OrderedDict()
         self._lock = threading.Lock()
 
@@ -216,6 +218,8 @@ class InterviewGraphRunner:
         )
 
     def _remember(self, session_id: str) -> None:
+        if self._max_threads is None:
+            return
         with self._lock:
             self._threads[session_id] = None
             while len(self._threads) > self._max_threads:

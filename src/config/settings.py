@@ -220,6 +220,15 @@ class Settings(BaseSettings):
     CHROMA_PERSIST_DIR: str = "data/chroma"
 
     # ---------------------------------------------------------
+    # INTERVIEW DATABASE
+    # ---------------------------------------------------------
+    # SQLite file holding interview state (LangGraph checkpoints), so
+    # interviews survive API restarts and can be resumed. Contains candidate
+    # answers: keep it out of version control and backups you share.
+    # Empty string = in-memory only (interviews lost on restart).
+    INTERVIEW_DB_PATH: str = "data/app/interviews.sqlite"
+
+    # ---------------------------------------------------------
     # CHROMA COLLECTION NAME
     # ---------------------------------------------------------
     # ChromaDB collection adı.

@@ -39,6 +39,7 @@ def client_for(**container_kwargs) -> TestClient:
     # Isolate from data/market_data so committed JobIntel weights do not
     # change the question order these tests expect.
     container_kwargs.setdefault("market_data_directory", "/nonexistent-market-data")
+    container_kwargs.setdefault("interview_db_path", None)  # in-memory interviews
     app = create_app(container_factory=lambda: ServiceContainer(**container_kwargs))
     return TestClient(app)
 

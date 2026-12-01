@@ -76,3 +76,40 @@ def test_setup_start_answer_and_summary() -> None:
     assert not at.exception
     assert any("Interview summary" in h.value for h in at.header)
     assert any(m.value == "8.0/10" for m in at.metric)
+
+
+def _resume_app() -> None:
+    from src.ui.pages import interview_page
+    from src.ui.services.api_client import APIClient
+
+    APIClient.get_market = classmethod(  # type: ignore[method-assign]
+        lambda cls: {"available": False, "stale": True, "categories": []}
+    )
+    APIClient.get_interview = classmethod(  # type: ignore[method-assign]
+        lambda cls, **kw: {
+            "session_id": kw["session_id"],
+            "progress": {"current_level": "MID", "answered": 2, "max_questions": 8, "finished": False},
+            "current_question": {
+                "id": "rag_mid_002",
+                "text": "Compare dense, sparse (BM25) and hybrid retrieval.",
+                "category": "rag",
+                "level": "MID",
+                "question_type": "comparison",
+                "difficulty": 2,
+            },
+            "average_score": 6.0,
+            "categories": [],
+            "turns": [],
+        }
+    )
+    interview_page.InterviewPage.render()
+
+
+def test_refresh_resumes_the_interview_from_the_url() -> None:
+    at = AppTest.from_function(_resume_app)
+    at.query_params["interview"] = "abc123"
+    at.run()
+
+    assert not at.exception
+    assert any("Compare dense, sparse" in s.value for s in at.subheader)
+    assert at.session_state["interview"]["session_id"] == "abc123"
