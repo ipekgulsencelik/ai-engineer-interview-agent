@@ -181,6 +181,7 @@ def test_health_app_routes_and_opt_in_instrumentation() -> None:
     assert {entry.cls.__name__ for entry in default_app.user_middleware} == {
         "ProductionExposureBoundaryMiddleware",
         "CandidateDataAuthenticationMiddleware",
+        "CandidateAdmissionMiddleware",
     }
 
 
