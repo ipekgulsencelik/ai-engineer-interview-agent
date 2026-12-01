@@ -10,7 +10,6 @@ in application storage.
 from __future__ import annotations
 
 import tempfile
-from collections.abc import Awaitable, Callable
 from typing import BinaryIO
 
 from starlette.types import Message, Receive
