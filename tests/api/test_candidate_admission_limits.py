@@ -6,9 +6,10 @@ import asyncio
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from threading import Barrier
+from threading import Barrier, Event
 from types import SimpleNamespace
 
+import anyio
 import pytest
 
 from fastapi.testclient import TestClient
@@ -343,3 +344,104 @@ def test_admission_store_failure_returns_503_before_body_read(
     )
     assert response[0]["status"] == 503
     assert reads == 0
+
+
+
+def test_cancellation_during_worker_acquisition_releases_committed_lease(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Cancelled HTTP tasks cannot orphan worker-committed quota leases."""
+    container = _container(tmp_path)
+    admission = container.candidate_admission
+    original_admit = admission.admit
+    entered = Event()
+    proceed = Event()
+
+    def stalled_admit(*, principal, operation):
+        entered.set()
+        if not proceed.wait(timeout=5):
+            raise AssertionError("Acquisition worker was never released")
+        return original_admit(principal=principal, operation=operation)
+
+    monkeypatch.setattr(admission, "admit", stalled_admit)
+
+    async def downstream(*args):
+        raise AssertionError("Cancelled request must not process its CV")
+
+    middleware = CandidateAdmissionMiddleware(downstream)
+    scope = _scope(container, bearer=auth()["Authorization"])
+
+    async def scenario() -> None:
+        pending = asyncio.create_task(_send_request(middleware, scope))
+        assert await asyncio.to_thread(entered.wait, 5)
+        pending.cancel()
+        await asyncio.sleep(0)
+        proceed.set()
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(pending, timeout=5)
+
+    asyncio.run(scenario())
+    with sqlite3.connect(tmp_path / "admission.sqlite") as conn:
+        assert conn.execute(
+            "SELECT COUNT(*) FROM candidate_admission_attempts"
+        ).fetchone()[0] == 1
+        assert conn.execute(
+            "SELECT COUNT(*) FROM candidate_admission_leases"
+        ).fetchone()[0] == 0
+
+
+def test_cancelled_anyio_scope_shields_downstream_lease_release(
+    tmp_path: Path,
+) -> None:
+    """An outer cancelled AnyIO scope must not cancel SQLite cleanup."""
+    container = _container(tmp_path)
+    scope = _scope(container, bearer=auth()["Authorization"])
+
+    async def scenario() -> None:
+        with anyio.CancelScope() as cancel_scope:
+            async def downstream(*args):
+                cancel_scope.cancel()
+                await anyio.sleep(0)
+
+            middleware = CandidateAdmissionMiddleware(downstream)
+
+            async def receive():
+                raise AssertionError("No body read expected")
+
+            async def send(message):
+                raise AssertionError("No response should be sent")
+
+            await middleware(scope, receive, send)
+
+    asyncio.run(scenario())
+    with sqlite3.connect(tmp_path / "admission.sqlite") as conn:
+        assert conn.execute(
+            "SELECT COUNT(*) FROM candidate_admission_leases"
+        ).fetchone()[0] == 0
+
+
+def test_cancelled_asyncio_task_during_processing_releases_lease(
+    tmp_path: Path,
+) -> None:
+    container = _container(tmp_path)
+    entered = asyncio.Event()
+
+    async def downstream(*args):
+        entered.set()
+        await asyncio.Future()
+
+    middleware = CandidateAdmissionMiddleware(downstream)
+    scope = _scope(container, bearer=auth()["Authorization"])
+
+    async def scenario() -> None:
+        pending = asyncio.create_task(_send_request(middleware, scope))
+        await asyncio.wait_for(entered.wait(), timeout=5)
+        pending.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(pending, timeout=5)
+
+    asyncio.run(scenario())
+    with sqlite3.connect(tmp_path / "admission.sqlite") as conn:
+        assert conn.execute(
+            "SELECT COUNT(*) FROM candidate_admission_leases"
+        ).fetchone()[0] == 0
