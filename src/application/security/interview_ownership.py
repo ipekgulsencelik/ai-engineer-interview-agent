@@ -34,6 +34,13 @@ class VerifiedInterviewPrincipal:
                 or any(ord(char) < 32 for char in value)
             ):
                 raise ValueError(f"invalid verified identity {name}")
+            # json.loads accepts lone UTF-16 surrogate escapes, but SQLite
+            # cannot persist those strings as UTF-8. Reject at the trusted
+            # principal boundary, before any candidate checkpoint is created.
+            try:
+                value.encode("utf-8")
+            except UnicodeEncodeError as exc:
+                raise ValueError(f"invalid verified identity {name}") from exc
 
 
 class InterviewOwnershipPort(Protocol):
