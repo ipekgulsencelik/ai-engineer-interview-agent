@@ -12,6 +12,7 @@ from __future__ import annotations
 import tempfile
 from typing import BinaryIO
 
+from starlette.concurrency import run_in_threadpool
 from starlette.types import Message, Receive
 
 CV_HTTP_BODY_MAX_BYTES = 6 * 1024 * 1024
@@ -47,7 +48,10 @@ async def spool_cv_body(
         total += len(fragment)
         if total > max_bytes:
             raise CVRequestBodyTooLarge("CV upload request exceeds size limit.")
-        sink.write(fragment)
+        if fragment:
+            # SpooledTemporaryFile may roll onto disk on any write. Never
+            # perform rollover or disk I/O on the ASGI event loop.
+            await run_in_threadpool(sink.write, fragment)
         if not message.get("more_body", False):
             return total
     raise CVRequestBodyMalformed("CV upload request contains too many chunks.")
@@ -60,14 +64,19 @@ def replay_spooled_cv_body(
     length: int,
 ) -> Receive:
     """Replay one validated body to Starlette; preserve disconnect semantics."""
-    spool.seek(0)
     read = 0
     empty_sent = False
+    rewound = False
 
     async def replay() -> Message:
-        nonlocal read, empty_sent
+        nonlocal read, empty_sent, rewound
+        if not rewound:
+            await run_in_threadpool(spool.seek, 0)
+            rewound = True
         if read < length:
-            piece = spool.read(min(CV_BODY_REPLAY_CHUNK_BYTES, length - read))
+            piece = await run_in_threadpool(
+                spool.read, min(CV_BODY_REPLAY_CHUNK_BYTES, length - read)
+            )
             if not piece:
                 raise CVRequestBodyMalformed("CV buffered body truncated.")
             read += len(piece)
