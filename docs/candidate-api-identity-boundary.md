@@ -88,3 +88,17 @@ retrieval) and CV multipart uploads **disable HTTP redirects** while carrying
 a signed bearer token. A 3xx response is rejected rather than attempting to
 deliver credentials or candidate content to another origin. Public demo
 requests without authentication preserve their previous redirect behavior.
+
+## Operational acceptance checklist
+
+- Confirm reverse-proxy `root_path` is injected by trusted infrastructure,
+  not derived directly from user-controlled forwarded headers.
+- Configure ingress upload body-size limits, connection timeouts, per-user
+  request quotas, and PDF processing isolation before any production CV access.
+- Verify real OIDC/Keycloak login and logout behavior in staging with two
+  separate identities and two tenants, including expired session rejection.
+- Treat pre-body signed-identity enforcement as a necessary first layer.
+  It is **not** authorization to read another candidate's persistent records.
+- Run the strict lockfile audit, image vulnerability scans and privacy
+  retention/backup checks. Keep Issue #47 unresolved until all release gates
+  independently pass.
