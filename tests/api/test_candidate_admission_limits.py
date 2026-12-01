@@ -376,6 +376,8 @@ def test_cancellation_during_worker_acquisition_releases_committed_lease(
         assert await asyncio.to_thread(entered.wait, 5)
         pending.cancel()
         await asyncio.sleep(0)
+        pending.cancel()  # Repeated direct Task.cancel must not kill child work.
+        await asyncio.sleep(0)
         proceed.set()
         with pytest.raises(asyncio.CancelledError):
             await asyncio.wait_for(pending, timeout=5)
@@ -448,6 +450,8 @@ def test_cancelled_http_task_keeps_lease_until_threadpool_worker_finishes(
         assert await asyncio.to_thread(entered.wait, 5)
         pending.cancel()
         await asyncio.sleep(0)
+        pending.cancel()  # Second cancellation must not release the quota.
+        await asyncio.sleep(0)
         # The client task was cancelled but the PDF worker is still active.
         # Its quota slot MUST NOT become free before work ends.
         with sqlite3.connect(tmp_path / "admission.sqlite") as conn:
@@ -457,6 +461,51 @@ def test_cancelled_http_task_keeps_lease_until_threadpool_worker_finishes(
         proceed.set()
         with pytest.raises(asyncio.CancelledError):
             await asyncio.wait_for(pending, timeout=5)
+
+    asyncio.run(scenario())
+    with sqlite3.connect(tmp_path / "admission.sqlite") as conn:
+        assert conn.execute(
+            "SELECT COUNT(*) FROM candidate_admission_leases"
+        ).fetchone()[0] == 0
+
+
+
+def test_repeat_cancellation_during_quota_release_keeps_cleanup_alive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    container = _container(tmp_path)
+    admission = container.candidate_admission
+    original_release = admission.release
+    release_entered = Event()
+    proceed = Event()
+
+    def delayed_release(lease):
+        release_entered.set()
+        if not proceed.wait(timeout=5):
+            raise AssertionError("Quota release worker was not resumed")
+        return original_release(lease)
+
+    monkeypatch.setattr(admission, "release", delayed_release)
+
+    async def downstream(scope, receive, send):
+        await send({"type": "http.response.start", "status": 204, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    middleware = CandidateAdmissionMiddleware(downstream)
+    scope = _scope(container, bearer=auth()["Authorization"])
+
+    async def scenario() -> None:
+        pending = asyncio.create_task(_send_request(middleware, scope))
+        assert await asyncio.to_thread(release_entered.wait, 5)
+        pending.cancel()
+        await asyncio.sleep(0)
+        pending.cancel()
+        await asyncio.sleep(0)
+        proceed.set()
+        try:
+            await asyncio.wait_for(pending, timeout=5)
+        except asyncio.CancelledError:
+            pass
 
     asyncio.run(scenario())
     with sqlite3.connect(tmp_path / "admission.sqlite") as conn:
