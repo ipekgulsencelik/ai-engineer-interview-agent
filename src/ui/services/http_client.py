@@ -32,6 +32,8 @@ class HTTPClient:
             extra: dict[str, Any] = {}
             if headers is not None:
                 extra["headers"] = headers
+                if any(key.lower() == "authorization" for key in headers):
+                    extra["allow_redirects"] = False
             response = cls._session.post(
                 url,
                 json=payload,
@@ -39,6 +41,14 @@ class HTTPClient:
                 **extra,
             )
 
+            if (
+                extra.get("allow_redirects") is False
+                and 300 <= response.status_code < 400
+            ):
+                raise APIClientError(
+                    "Authenticated API redirects are not allowed.",
+                    status_code=response.status_code,
+                )
             response.raise_for_status()
 
             return APIResponseValidator.validate_json_object(
@@ -62,11 +72,21 @@ class HTTPClient:
             extra: dict[str, Any] = {}
             if headers is not None:
                 extra["headers"] = headers
+                if any(key.lower() == "authorization" for key in headers):
+                    extra["allow_redirects"] = False
             response = cls._session.get(
                 url,
                 timeout=timeout,
                 **extra,
             )
+            if (
+                extra.get("allow_redirects") is False
+                and 300 <= response.status_code < 400
+            ):
+                raise APIClientError(
+                    "Authenticated API redirects are not allowed.",
+                    status_code=response.status_code,
+                )
             response.raise_for_status()
             return APIResponseValidator.validate_json_object(
                 value=response.json(),
@@ -93,17 +113,25 @@ class HTTPClient:
         content: bytes,
         content_type: str,
         timeout: int,
+        headers: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         try:
+            extra: dict[str, Any] = {"allow_redirects": False}
+            if headers is not None:
+                extra["headers"] = headers
             response = cls._session.post(
                 url,
                 files={field: (filename, content, content_type)},
                 timeout=timeout,
+                **extra,
             )
         except requests.RequestException as exc:
             raise APIClientError("API request failed.") from exc
-        if response.status_code >= 400:
-            raise APIClientError(_error_detail(response))
+        # Never replay a CV or its bearer credential to a redirect target.
+        if response.status_code >= 300:
+            raise APIClientError(
+                "CV analysis request failed.", status_code=response.status_code
+            )
         return APIResponseValidator.validate_json_object(value=response.json())
 
 

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from src.api.security.candidate_identity import get_candidate_identity
+
 from fastapi import APIRouter
 from fastapi import Depends
 from fastapi import HTTPException
@@ -30,6 +32,7 @@ from src.domain.value_objects.interview_state import (
 router = APIRouter(
     prefix="/retrieval",
     tags=["Retrieval"],
+    dependencies=[Depends(get_candidate_identity)],
 )
 
 

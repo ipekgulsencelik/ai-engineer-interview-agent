@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from src.api.security.candidate_identity import get_candidate_identity
+
 from fastapi import APIRouter
 from fastapi import Depends
 
@@ -26,6 +28,7 @@ from src.application.services.answer_evaluation_service import (
 router = APIRouter(
     prefix="/evaluations",
     tags=["Evaluations"],
+    dependencies=[Depends(get_candidate_identity)],
 )
 
 

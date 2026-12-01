@@ -44,6 +44,7 @@ class APIClient:
                 "top_k": top_k,
             },
             timeout=NEXT_QUESTION_TIMEOUT_SECONDS,
+            headers=interview_api_headers(),
         )
 
     @classmethod
@@ -60,6 +61,7 @@ class APIClient:
                 "answer": answer,
             },
             timeout=EVALUATION_TIMEOUT_SECONDS,
+            headers=interview_api_headers(),
         )
 
     @classmethod
@@ -123,6 +125,7 @@ class APIClient:
             content=content,
             content_type="application/pdf",
             timeout=EVALUATION_TIMEOUT_SECONDS,
+            headers=interview_api_headers(),
         )
 
     @classmethod

@@ -33,6 +33,9 @@ _ORIGINAL_START = APIClient.start_interview.__func__
 _ORIGINAL_SUBMIT = APIClient.submit_interview_answer.__func__
 _ORIGINAL_GET = APIClient.get_interview.__func__
 _ORIGINAL_MARKET = APIClient.get_market.__func__
+_ORIGINAL_CV = APIClient.analyze_cv.__func__
+_ORIGINAL_EVALUATE = APIClient.evaluate_answer.__func__
+_ORIGINAL_NEXT_QUESTION = APIClient.get_next_question.__func__
 
 
 def bridge() -> OIDCInterviewBearerBridge:
@@ -139,3 +142,108 @@ def test_api_client_sends_per_request_headers_to_interview_routes_only(
             "Authorization": "Bearer ephemeral-test-token"
         }
     assert "headers" not in sent[3]  # Market endpoint not changed by this PR.
+
+
+def test_candidate_api_client_scopes_bearer_to_cv_and_evaluation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from src.ui.services import api_client
+
+    sent: list[dict[str, Any]] = []
+    monkeypatch.setattr(
+        api_client,
+        "interview_api_headers",
+        lambda: {"Authorization": "Bearer candidate-ephemeral-token"},
+    )
+
+    def fake_post(cls: object, **kwargs: Any) -> dict[str, Any]:
+        sent.append({"method": "post", **kwargs})
+        return {"ok": True}
+
+    def fake_file(cls: object, **kwargs: Any) -> dict[str, Any]:
+        sent.append({"method": "file", **kwargs})
+        return {"ok": True}
+
+    monkeypatch.setattr(HTTPClient, "post_json", classmethod(fake_post))
+    monkeypatch.setattr(HTTPClient, "post_file", classmethod(fake_file))
+    _ORIGINAL_CV(
+        APIClient, filename="candidate.pdf", content=b"%PDF-mock"
+    )
+    _ORIGINAL_EVALUATE(
+        APIClient, question_id="q1", answer="My answer"
+    )
+    _ORIGINAL_NEXT_QUESTION(
+        APIClient, query="graph systems"
+    )
+    assert len(sent) == 3
+    for call in sent:
+        assert call["headers"] == {
+            "Authorization": "Bearer candidate-ephemeral-token"
+        }
+    assert sent[0]["method"] == "file"
+
+
+def test_authenticated_cv_upload_never_follows_redirect(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from src.ui.exceptions.api_client_error import APIClientError
+
+    observed: list[dict[str, Any]] = []
+
+    class Redirect:
+        status_code = 307
+
+    def fake_post(url: str, **kwargs: Any) -> Redirect:
+        observed.append({"url": url, **kwargs})
+        return Redirect()
+
+    monkeypatch.setattr(HTTPClient._session, "post", fake_post)
+    with pytest.raises(APIClientError) as exc:
+        HTTPClient.post_file(
+            url="https://api.example.test/api/v1/cv/analyze",
+            field="file",
+            filename="candidate.pdf",
+            content=b"%PDF-synthetic",
+            content_type="application/pdf",
+            timeout=15,
+            headers={"Authorization": "Bearer short-lived-api-token"},
+        )
+    assert exc.value.status_code == 307
+    assert len(observed) == 1
+    assert observed[0]["allow_redirects"] is False
+    assert observed[0]["headers"]["Authorization"] == (
+        "Bearer short-lived-api-token"
+    )
+
+
+@pytest.mark.parametrize("method", ["post_json", "get_json"])
+def test_authenticated_json_http_requests_refuse_redirects(
+    monkeypatch: pytest.MonkeyPatch, method: str
+) -> None:
+    from src.ui.exceptions.api_client_error import APIClientError
+
+    observed: list[dict[str, Any]] = []
+
+    class Redirect:
+        status_code = 302
+
+        def raise_for_status(self) -> None:
+            pass
+
+    def fake_request(url: str, **kwargs: Any) -> Redirect:
+        observed.append({"url": url, **kwargs})
+        return Redirect()
+
+    target = "post" if method == "post_json" else "get"
+    monkeypatch.setattr(HTTPClient._session, target, fake_request)
+    kwargs: dict[str, Any] = {
+        "url": "https://api.example.test/api/v1/evaluations",
+        "timeout": 10,
+        "headers": {"Authorization": "Bearer ephemeral-secret"},
+    }
+    if method == "post_json":
+        kwargs["payload"] = {"answer": "hello"}
+    with pytest.raises(APIClientError) as exc:
+        getattr(HTTPClient, method)(**kwargs)
+    assert exc.value.status_code == 302
+    assert observed[0]["allow_redirects"] is False
