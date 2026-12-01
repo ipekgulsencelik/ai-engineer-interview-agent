@@ -84,3 +84,11 @@ def test_without_cv_market_weight_decides() -> None:
     low = scorer.score(question=q("fine_tuning", market=0.5), context=ctx())
 
     assert high.final_score > low.final_score
+
+
+def test_market_difference_above_point_seven_beats_a_cv_gap() -> None:
+    """Live JobIntel weights can span 0..1: 0.50 x (0.95 - 0.15) > 0.35."""
+    rare_gap = scorer.score(question=q("fine_tuning", market=0.15), context=ctx(gaps=["fine_tuning"]))
+    hot_covered = scorer.score(question=q("rag", market=0.95), context=ctx(gaps=["fine_tuning"]))
+
+    assert hot_covered.final_score > rare_gap.final_score
