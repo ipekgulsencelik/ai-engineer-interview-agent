@@ -57,7 +57,11 @@ def _clear_cached_interview(*, clear_url: bool) -> None:
 def require_interview_login() -> bool:
     """Gate the UI before any page renders personal interview data."""
     if not settings.INTERVIEW_AUTH_ENABLED:
-        return True  # Never expose this legacy demo mode to external users.
+        if settings.ENV.lower() in {"prod", "production"}:
+            _clear_cached_interview(clear_url=True)
+            st.error("Interview authentication must be enabled in production.")
+            return False
+        return True  # Local demo mode only. Never expose it to real users.
     try:
         if not getattr(st.user, "is_logged_in", False):
             _clear_cached_interview(clear_url=True)
@@ -87,6 +91,8 @@ def require_interview_login() -> bool:
 def interview_api_headers() -> dict[str, str] | None:
     """Mint per-request server-only bearer, never cache the JWT in UI state."""
     if not settings.INTERVIEW_AUTH_ENABLED:
+        if settings.ENV.lower() in {"prod", "production"}:
+            raise APIClientError("Interview authentication is required.")
         return None
     try:
         token = _bridge().mint(_verified_claims())
