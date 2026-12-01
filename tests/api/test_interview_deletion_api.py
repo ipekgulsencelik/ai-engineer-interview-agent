@@ -5,9 +5,11 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from src.api.app import create_app
+from src.config.settings import settings
 from src.infrastructure.containers.service_container import ServiceContainer
 from tests.api.test_interview_ownership_api import KEY, BASE, auth
 
@@ -140,3 +142,31 @@ def test_failed_finalization_stays_deny_all_until_recovered(tmp_path: Path) -> N
         with owner.operation():
             assert container.interview_deletion.sweep(cutoff=-1).erased == 1
         assert client.get(f"{BASE}/{session_id}", headers=auth()).status_code == 404
+
+
+
+@pytest.mark.parametrize("env", ["production", " PRODUCTION "])
+def test_production_owner_can_delete_and_other_users_cannot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, env: str
+) -> None:
+    """Production allowlist and verified owner deletion must cooperate."""
+    monkeypatch.setattr(settings, "ENV", env)
+    with client_on(tmp_path) as client:
+        assert client.post(BASE, json={"max_questions": 2}).status_code == 401
+        started = client.post(
+            BASE, json={"max_questions": 2}, headers=auth()
+        )
+        assert started.status_code == 201, started.text
+        sid = started.json()["session_id"]
+        assert client.delete(f"{BASE}/{sid}").status_code == 401
+        assert client.delete(
+            f"{BASE}/{sid}", headers=auth(subject="other-user")
+        ).status_code == 404
+        assert client.delete(
+            f"{BASE}/{sid}", headers=auth(tenant="another-tenant")
+        ).status_code == 404
+        assert client.get(f"{BASE}/{sid}", headers=auth()).status_code == 200
+        assert client.delete(f"{BASE}/{sid}", headers=auth()).status_code == 204
+        assert client.get(f"{BASE}/{sid}", headers=auth()).status_code == 404
+        # The delete exception must not expose the unrelated CV API.
+        assert client.post("/api/v1/cv/analyze").status_code == 404
