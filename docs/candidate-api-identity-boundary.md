@@ -71,3 +71,12 @@ temporarily target `main` for the repository's existing required GitHub
 Actions CI, which is configured for `pull_request` events against `main`
 and `develop` only. This does not authorize merging the parent security
 boundary or expanding the production allowlist.
+
+## Reverse-proxy mounting
+
+The early ASGI gate compares the *router-relative* path by accounting for
+`scope["root_path"]` on complete path-segment boundaries. In particular, a
+deployment mounted under `/interview` still blocks unauthenticated CV
+requests **before the body is read**. Prefix-like names such as
+`/interview-like` must not be stripped. Reverse-proxy acceptance tests
+must exercise the exact forwarded root-path configuration.

@@ -29,6 +29,28 @@ def is_candidate_data_route(path: str) -> bool:
     return any(path == base or path.startswith(f"{base}/") for base in _PROTECTED_PREFIXES)
 
 
+def effective_route_path(scope: Scope) -> str:
+    """Use router-relative path even under a reverse-proxy ASGI root_path.
+
+    A non-root path prefix is stripped only at a complete segment boundary.
+    Do not naively split `scope['path']` on substrings such as '/interview'.
+    """
+    raw = scope.get("path", "")
+    if not isinstance(raw, str):
+        return ""
+    root = scope.get("root_path", "")
+    if not isinstance(root, str) or not root:
+        return raw
+    prefix = root.rstrip("/")
+    if not prefix:
+        return raw
+    if raw == prefix:
+        return "/"
+    if raw.startswith(prefix + "/"):
+        return raw[len(prefix):]
+    return raw
+
+
 def _cv_content_length(scope: Scope) -> int | None:
     values = [
         value
@@ -51,11 +73,11 @@ class CandidateDataAuthenticationMiddleware:
     async def __call__(
         self, scope: Scope, receive: Receive, send: Send
     ) -> None:
-        if (
-            scope["type"] != "http"
-            or not isinstance(scope.get("path"), str)
-            or not is_candidate_data_route(scope["path"])
-        ):
+        if scope["type"] != "http":
+            await self._app(scope, receive, send)
+            return
+        route_path = effective_route_path(scope)
+        if not is_candidate_data_route(route_path):
             await self._app(scope, receive, send)
             return
 
@@ -71,7 +93,7 @@ class CandidateDataAuthenticationMiddleware:
             )(scope, receive, send)
             return
 
-        if scope["path"].startswith("/api/v1/cv/"):
+        if route_path == "/api/v1/cv" or route_path.startswith("/api/v1/cv/"):
             try:
                 size = _cv_content_length(scope)
             except ValueError:
