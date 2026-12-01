@@ -2,14 +2,13 @@ from __future__ import annotations
 
 import streamlit as st
 
-from src.ui.security.streamlit_interview_auth import require_interview_login
-
 from src.ui.components.sidebar import (
     Sidebar,
 )
 from src.ui.enums.navigation_page import (
     NavigationPage,
 )
+from src.ui.security.streamlit_interview_auth import require_interview_login
 
 
 # Do not render candidate data on any UI page until the trusted OIDC
