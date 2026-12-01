@@ -39,3 +39,12 @@ InterviewSessionStoreDependency: TypeAlias = Annotated[
     InMemoryInterviewSessionStore,
     Depends(get_interview_session_store),
 ]
+
+
+def get_market_source(container: ServiceContainerDependency) -> str:
+    """'job_postings' when JobIntel weights are loaded, else the bank priors."""
+    has_data = container.market_weights.snapshot() is not None
+    return "job_postings" if has_data else "question_bank_prior"
+
+
+MarketSourceDependency: TypeAlias = Annotated[str, Depends(get_market_source)]

@@ -121,8 +121,12 @@ class MarketAnalysisService:
     def _trend(rate: float, previous_rate: float | None) -> Trend:
         if previous_rate is None:
             return Trend.NEW
-        if rate - previous_rate >= TREND_THRESHOLD:
+        # Compare in rounded percentage points: 0.60 - 0.55 is 0.0499... in
+        # binary floating point and must still count as a 5-point rise.
+        delta_points = round((rate - previous_rate) * 100, 6)
+        threshold_points = round(TREND_THRESHOLD * 100, 6)
+        if delta_points >= threshold_points:
             return Trend.UP
-        if previous_rate - rate >= TREND_THRESHOLD:
+        if -delta_points >= threshold_points:
             return Trend.DOWN
         return Trend.STABLE

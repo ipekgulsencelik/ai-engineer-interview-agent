@@ -105,3 +105,16 @@ def test_first_run_trend_is_new() -> None:
     snapshot = service.analyze(POSTINGS, now=NOW)
 
     assert {c.trend for c in snapshot.categories} == {Trend.NEW}
+
+
+@pytest.mark.parametrize(
+    ("previous", "current", "expected"),
+    [
+        (0.55, 0.60, Trend.UP),  # 0.60 - 0.55 == 0.0499... in floating point
+        (0.60, 0.55, Trend.DOWN),
+        (0.30, 0.35, Trend.UP),
+        (0.30, 0.3499, Trend.STABLE),
+    ],
+)
+def test_trend_threshold_is_inclusive_despite_float_error(previous, current, expected) -> None:
+    assert MarketAnalysisService._trend(current, previous) == expected

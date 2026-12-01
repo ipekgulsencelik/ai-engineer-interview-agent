@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from src.api.schemas.evaluation.enums import QuestionLevel
@@ -30,6 +32,9 @@ class SelectionView(BaseModel):
     cv_gap: float
     level_fit: float
     final_score: float
+    # Where `market` comes from: measured share of job postings (JobIntel) or
+    # the question bank's default prior when JobIntel has not run.
+    market_source: Literal["job_postings", "question_bank_prior"]
 
 
 class QuestionView(BaseModel):

@@ -109,3 +109,14 @@ def test_cv_gaps_are_ordered_by_market_demand(tmp_path: Path) -> None:
 
     assert body["recommended_focus_areas"][0] == "fine_tuning"
     assert body["recommended_focus_areas"][1] == "rag"
+
+
+def test_selection_states_where_the_market_weight_comes_from(tmp_path: Path) -> None:
+    with client(tmp_path) as c:
+        prior = c.post("/api/v1/interview/sessions", json={}).json()["question"]["selection"]
+    write_snapshot(tmp_path, FINE_TUNING_MARKET)
+    with client(tmp_path) as c:
+        measured = c.post("/api/v1/interview/sessions", json={}).json()["question"]["selection"]
+
+    assert prior["market_source"] == "question_bank_prior"
+    assert measured["market_source"] == "job_postings"

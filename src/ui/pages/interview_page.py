@@ -133,7 +133,11 @@ class InterviewPage:
         if selection["cv_gap"] >= 1.0:
             reasons.append("not covered by your CV")
         if selection["market"] >= 0.6:
-            reasons.append(f"asked for in {selection['market']:.0%} of job postings")
+            if selection.get("market_source") == "job_postings":
+                reasons.append(f"asked for in {selection['market']:.0%} of recent job postings")
+            else:
+                # Bank prior, not a measurement: no percentage of postings.
+                reasons.append("a high-demand area (default estimate, no job data yet)")
         if selection["level_fit"] < 1.0:
             reasons.append("from an adjacent level")
         detail = (
