@@ -239,6 +239,14 @@ class Settings(BaseSettings):
     INTERVIEW_AUTH_AUDIENCE: str = "interview-api"
     INTERVIEW_OWNERSHIP_DB_PATH: str = "data/app/interview-owners.sqlite"
 
+    # Trusted Streamlit-server bridge from native st.login/st.user OIDC to
+    # the first-party interview API bearer token. These identifiers must
+    # match the configured and verified provider; no default identity exists.
+    INTERVIEW_UI_OIDC_ISSUER: str = ""
+    INTERVIEW_UI_OIDC_CLIENT_ID: str = ""
+    INTERVIEW_UI_TENANT_ID: str = ""
+
+
 
     # ---------------------------------------------------------
     # CHROMA COLLECTION NAME
