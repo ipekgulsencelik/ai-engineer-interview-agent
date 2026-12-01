@@ -1,3 +1,5 @@
+from pydantic import SecretStr
+
 from pydantic_settings import (
     BaseSettings,
     SettingsConfigDict,
@@ -227,6 +229,16 @@ class Settings(BaseSettings):
     # answers: keep it out of version control and backups you share.
     # Empty string = in-memory only (interviews lost on restart).
     INTERVIEW_DB_PATH: str = "data/app/interviews.sqlite"
+
+    # First-party, trusted-issuer interview bearer auth. For local demos only,
+    # auth can be disabled. The production composition root refuses to start
+    # without it. The key is supplied through a secret manager/environment.
+    INTERVIEW_AUTH_ENABLED: bool = False
+    INTERVIEW_AUTH_HMAC_KEY: SecretStr = SecretStr("")
+    INTERVIEW_AUTH_ISSUER: str = "interview-agent-local"
+    INTERVIEW_AUTH_AUDIENCE: str = "interview-api"
+    INTERVIEW_OWNERSHIP_DB_PATH: str = "data/app/interview-owners.sqlite"
+
 
     # ---------------------------------------------------------
     # CHROMA COLLECTION NAME
