@@ -107,7 +107,9 @@ class SQLiteInterviewOwnershipRepository:
         if row is None:
             return False
         return all(
-            hmac.compare_digest(actual, expected)
+            hmac.compare_digest(
+                actual.encode("utf-8"), expected.encode("utf-8")
+            )
             for actual, expected in zip(
                 row,
                 (principal.issuer, principal.tenant_id, principal.subject_id),
