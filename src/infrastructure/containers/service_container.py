@@ -76,6 +76,8 @@ class ServiceContainer:
         interview_auth_enabled: bool | None = None,
         interview_auth_key: str | None = None,
         interview_ownership_db_path: Path | str | None = None,
+        candidate_admission_enabled: bool | None = None,
+        candidate_admission_db_path: Path | str | None = None,
     ) -> None:
         if llm_client_factory is None and settings.GROQ_API_KEY.strip():
             llm_client_factory = _groq_client_factory
@@ -104,12 +106,42 @@ class ServiceContainer:
             if interview_ownership_db_path is None
             else interview_ownership_db_path
         )
+        self.candidate_admission_enabled = (
+            settings.CANDIDATE_ADMISSION_ENABLED
+            if candidate_admission_enabled is None
+            else candidate_admission_enabled
+        )
+        self._candidate_admission_db_path = (
+            settings.CANDIDATE_ADMISSION_DB_PATH
+            if candidate_admission_db_path is None
+            else candidate_admission_db_path
+        )
+        if self.candidate_admission_enabled and not self.interview_auth_enabled:
+            raise RuntimeError("Candidate admission requires verified authentication")
+        if self.candidate_admission_enabled and (
+            not str(self._candidate_admission_db_path).strip()
+            or str(self._candidate_admission_db_path) == ":memory:"
+        ):
+            raise RuntimeError("Candidate admission requires a file-backed database")
         if is_production_environment(settings.ENV) and not self.interview_auth_enabled:
             raise RuntimeError("Interview authentication is required in production")
         if self.interview_auth_enabled and len(self._interview_auth_key.encode()) < 32:
             raise RuntimeError("INTERVIEW_AUTH_HMAC_KEY must be at least 32 bytes")
         if self.interview_auth_enabled and not str(self._interview_ownership_db_path).strip():
             raise RuntimeError("Interview ownership database path is required")
+
+    @cached_property
+    def candidate_admission(self):
+        from src.application.security.candidate_admission import (
+            CandidateAdmissionService,
+        )
+        from src.infrastructure.persistence.sqlite_candidate_admission_repository import (
+            SQLiteCandidateAdmissionRepository,
+        )
+
+        return CandidateAdmissionService(
+            SQLiteCandidateAdmissionRepository(self._candidate_admission_db_path)
+        )
 
     @cached_property
     def interview_token_verifier(self):
