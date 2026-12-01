@@ -45,11 +45,11 @@ def test_offline_restore_preserves_url_and_offers_retry() -> None:
     at.query_params["interview"] = "saved-session-01"
     at.run()
     assert not at.exception
-    assert at.query_params["interview"] == "saved-session-01"
-    assert any("resume link is preserved" in e.message for e in at.error)
+    assert at.query_params["interview"] == ["saved-session-01"]
+    assert any("resume link is preserved" in e.value for e in at.error)
     assert any(b.label == "Retry restoring interview" for b in at.button)
     at.button[0].click().run()
-    assert at.query_params["interview"] == "saved-session-01"
+    assert at.query_params["interview"] == ["saved-session-01"]
 
 
 def test_confirmed_404_clears_stale_url_and_shows_setup() -> None:
@@ -58,7 +58,7 @@ def test_confirmed_404_clears_stale_url_and_shows_setup() -> None:
     at.run()
     assert not at.exception
     assert "interview" not in at.query_params
-    assert any("could not be found" in msg.message for msg in at.info)
+    assert any("could not be found" in msg.value for msg in at.info)
     assert any(b.label == "Start interview" for b in at.button)
 
 
