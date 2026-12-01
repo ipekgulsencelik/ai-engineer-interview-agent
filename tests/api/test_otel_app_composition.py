@@ -71,7 +71,10 @@ def test_factory_wires_runtime_and_closes_sdk(
     monkeypatch.setenv("INTERVIEW_ALLOW_LOCAL_OTLP_HTTP", "true")
 
     app = build_otel_app()
-    assert len(app.user_middleware) == 1
+    assert {entry.cls.__name__ for entry in app.user_middleware} == {
+        "HTTPRequestObservabilityMiddleware",
+        "ProductionExposureBoundaryMiddleware",
+    }
     assert "/api/v1/health/" in runtime.route_templates
     assert injected[0]["allow_insecure_local"] is True
     assert injected[0]["collector_endpoint"] == (
