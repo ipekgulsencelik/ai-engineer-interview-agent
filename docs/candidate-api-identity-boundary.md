@@ -102,3 +102,16 @@ requests without authentication preserve their previous redirect behavior.
 - Run the strict lockfile audit, image vulnerability scans and privacy
   retention/backup checks. Keep Issue #47 unresolved until all release gates
   independently pass.
+
+## Parser output budgets (increment 2)
+
+The pdfplumber adapter now **rejects** PDFs above 10 pages instead of
+silently reading only the first 10. It also limits the combined extracted CV
+text to **20,000 characters** (including inter-page separators), returning
+HTTP 413 for both violations before any downstream skill extraction or
+LLM prompt is assembled. The existing 5 MiB upload limit remains unchanged.
+
+These are output and page limits, **not** a reliable defence against
+adversarial PDF parsing CPU/memory exhaustion, decompression bombs or long
+external LLM calls. Do not expose production CV handling before OS/container
+process sandboxing with wall-clock/CPU/memory budgets and gateway quotas.

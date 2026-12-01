@@ -1,55 +1,53 @@
+"""PDF text extraction with explicit CV limits.
+
+These are *application* safety limits. They bound pages and the text sent
+to the skill extractor/LLM; they are not a CPU/time/memory sandbox for the
+untrusted PDF parser. Production must additionally use process isolation.
+"""
+
 from __future__ import annotations
 
 from pathlib import Path
 
 import pdfplumber
 
-from src.application.ports.cv_text_extractor import (
-    CVTextExtractor,
-)
-from src.infrastructure.validators.cv_file_validator import (
-    CVFileValidator,
-)
-
+from src.application.ports.cv_text_extractor import CVTextExtractor
+from src.infrastructure.validators.cv_file_validator import CVFileValidator
 
 MAX_CV_PAGES = 10
+MAX_CV_TEXT_CHARS = 20_000
 
 
-class PdfPlumberCVTextExtractor(
-    CVTextExtractor,
-):
-    """
-    pdfplumber-based CV text extraction adapter.
-    """
+class CVResourceLimitError(ValueError):
+    """PDF exceeds an explicitly supported resource limit."""
 
-    def extract_text(
-        self,
-        *,
-        file_path: str | Path,
-    ) -> str:
-        path = CVFileValidator.validate_pdf_file_path(
-            file_path=file_path,
-        )
 
+class PdfPlumberCVTextExtractor(CVTextExtractor):
+    """Extract bounded CV text; reject instead of silently truncating PDFs."""
+
+    def extract_text(self, *, file_path: str | Path) -> str:
+        path = CVFileValidator.validate_pdf_file_path(file_path=file_path)
         extracted_pages: list[str] = []
+        # Include the inter-page separators in the total text budget.
+        text_length = 0
 
         with pdfplumber.open(path) as pdf:
-            # A CV is a few pages; bound the work on unexpected large files.
-            for page in pdf.pages[:MAX_CV_PAGES]:
+            if len(pdf.pages) > MAX_CV_PAGES:
+                raise CVResourceLimitError("CV contains too many PDF pages.")
+
+            for page in pdf.pages:
                 text = page.extract_text()
+                if not text:
+                    continue
+                stripped = text.strip()
+                if not stripped:
+                    continue
+                text_length += len(stripped) + (2 if extracted_pages else 0)
+                if text_length > MAX_CV_TEXT_CHARS:
+                    raise CVResourceLimitError("CV text exceeds the supported limit.")
+                extracted_pages.append(stripped)
 
-                if text and text.strip():
-                    extracted_pages.append(
-                        text.strip()
-                    )
-
-        extracted_text = "\n\n".join(
-            extracted_pages,
-        ).strip()
-
+        extracted_text = "\n\n".join(extracted_pages)
         if not extracted_text:
-            raise ValueError(
-                "No text could be extracted from CV."
-            )
-
+            raise ValueError("No text could be extracted from CV.")
         return extracted_text

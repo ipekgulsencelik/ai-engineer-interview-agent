@@ -135,3 +135,10 @@ def test_uploaded_cv_is_deleted_after_analysis() -> None:
     after = set(Path(tempfile.gettempdir()).glob("cv-*.pdf"))
 
     assert after <= before
+
+
+def test_excessive_pdf_pages_are_413_not_partially_analyzed() -> None:
+    with client() as c:
+        response = upload(c, text_pdf(["Private CV"], pages=11))
+    assert response.status_code == 413, response.text
+    assert "too many PDF pages" in response.json()["detail"]
