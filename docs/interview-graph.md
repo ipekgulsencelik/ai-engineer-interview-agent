@@ -57,3 +57,18 @@ Generate the diagram from the code with
   the only key. Anyone with an interview link can read and continue that
   interview, so do not share it. User accounts will bind interviews to their
   owner.
+
+- **Crash recovery.** If a stored checkpoint stops in `evaluate_answer`,
+  `update_level`, or `select_question` after a submitted answer, the
+  runner resumes from that persisted state on session lookup or answer retry.
+  A retry does **not** replace the previously checkpointed answer. Session
+  operations are serialized per interview **within one API worker** using
+  bounded striped locks; a multi-worker deployment still needs distributed
+  locking/leases and request idempotency.
+- **Exactly-once caveat.** An external LLM call completed just before a crash
+  may run a second time if its result was not yet checkpointed. A durable
+  evaluation idempotency ledger is still needed to guarantee that paid
+  inference is never repeated.
+- **Browser outages.** The Streamlit page retains the URL's interview id
+  and offers retry for connection failures or non-404 API errors. Only a
+  confirmed 404 clears the invalid id.
