@@ -5,17 +5,17 @@ from typing import Annotated, TypeAlias
 
 from fastapi import Depends, HTTPException, Request, status
 
+from src.api.app_state import get_service_container
+from src.application.graph.interview_graph import InterviewGraphRunner
 from src.application.security.interview_ownership import (
     InterviewAccessDenied,
     InterviewOwnershipService,
     VerifiedInterviewPrincipal,
 )
+from src.infrastructure.containers.service_container import ServiceContainer
 from src.infrastructure.security.interview_token_verifier import (
     InterviewAuthenticationError,
 )
-from src.api.app_state import get_service_container
-from src.application.graph.interview_graph import InterviewGraphRunner
-from src.infrastructure.containers.service_container import ServiceContainer
 
 ServiceContainerDependency: TypeAlias = Annotated[
     ServiceContainer,
@@ -40,7 +40,6 @@ def get_market_source(container: ServiceContainerDependency) -> str:
 
 
 MarketSourceDependency: TypeAlias = Annotated[str, Depends(get_market_source)]
-
 
 
 @dataclass(frozen=True, slots=True)
