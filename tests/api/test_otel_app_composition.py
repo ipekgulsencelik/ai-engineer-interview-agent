@@ -75,6 +75,7 @@ def test_factory_wires_runtime_and_closes_sdk(
         "HTTPRequestObservabilityMiddleware",
         "ProductionExposureBoundaryMiddleware",
         "CandidateDataAuthenticationMiddleware",
+        "CandidateAdmissionMiddleware",
     }
     assert "/api/v1/health/" in runtime.route_templates
     assert injected[0]["allow_insecure_local"] is True
