@@ -17,6 +17,7 @@ dependencies = [
     "python-multipart>=0.0.29",
     "reportlab>=4.5.1",
     "requests>=2.33.1",
+    "scipy>=1.15",
     "sentence-transformers>=5.4.1",
     "streamlit>=1.57.0",
     "structlog>=25.5.0",

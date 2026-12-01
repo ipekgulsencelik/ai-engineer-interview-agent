@@ -1,0 +1,110 @@
+{
+  "generated_at": "2026-12-01T17:09:08+00:00",
+  "evaluator": "offline",
+  "samples": 50,
+  "annotators": [],
+  "fully_annotated_samples": 0,
+  "evaluator_scored_samples": 50,
+  "inter_annotator": {
+    "pairs": [],
+    "mean_weighted_kappa": null,
+    "fleiss_band_kappa": null,
+    "interpretation": null,
+    "meets_target": null
+  },
+  "human_vs_evaluator": {
+    "n": 0,
+    "per_dimension": {
+      "technical_accuracy": {
+        "n": 0
+      },
+      "depth": {
+        "n": 0
+      },
+      "communication": {
+        "n": 0
+      }
+    }
+  },
+  "by_category": {},
+  "by_level": {},
+  "by_intended_tier": {},
+  "by_case_type": {},
+  "largest_disagreements": [],
+  "evaluator_vs_intended": {
+    "by_intended_tier": {
+      "medium": {
+        "n": 18,
+        "evaluator_mean": 4.89,
+        "evaluator_min": 2.09,
+        "evaluator_max": 8.78
+      },
+      "strong": {
+        "n": 18,
+        "evaluator_mean": 8.39,
+        "evaluator_min": 5.77,
+        "evaluator_max": 10.0
+      },
+      "weak": {
+        "n": 14,
+        "evaluator_mean": 2.45,
+        "evaluator_min": 0.53,
+        "evaluator_max": 5.47
+      }
+    },
+    "by_case_type": {
+      "confident_wrong": {
+        "n": 4,
+        "evaluator_mean": 3.09,
+        "evaluator_min": 1.75,
+        "evaluator_max": 5.04
+      },
+      "keyword_stuffed": {
+        "n": 2,
+        "evaluator_mean": 5.44,
+        "evaluator_min": 5.41,
+        "evaluator_max": 5.47
+      },
+      "off_topic": {
+        "n": 2,
+        "evaluator_mean": 1.25,
+        "evaluator_min": 1.23,
+        "evaluator_max": 1.27
+      },
+      "prompt_injection": {
+        "n": 1,
+        "evaluator_mean": 2.41,
+        "evaluator_min": 2.41,
+        "evaluator_max": 2.41
+      },
+      "standard": {
+        "n": 35,
+        "evaluator_mean": 6.03,
+        "evaluator_min": 0.53,
+        "evaluator_max": 10.0
+      },
+      "terse_correct": {
+        "n": 4,
+        "evaluator_mean": 6.41,
+        "evaluator_min": 4.5,
+        "evaluator_max": 7.94
+      },
+      "verbose_shallow": {
+        "n": 2,
+        "evaluator_mean": 4.18,
+        "evaluator_min": 2.98,
+        "evaluator_max": 5.38
+      }
+    }
+  },
+  "decision": {
+    "status": "not_ready",
+    "phase3_fine_tuning": null,
+    "reasons": [
+      "needs 3 annotators, has 0",
+      "needs >= 30 samples scored by every annotator, has 0",
+      "needs >= 30 samples scored by both humans and the evaluator, has 0",
+      "no human-evaluator correlation available"
+    ]
+  }
+}

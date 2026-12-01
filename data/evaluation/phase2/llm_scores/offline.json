@@ -1,0 +1,306 @@
+{
+  "evaluator": "offline keyword coverage",
+  "scored_at": "2026-12-01T17:09:08+00:00",
+  "scores": {
+    "p2-001": {
+      "technical_accuracy": 10.0,
+      "depth": 10.0,
+      "communication": 10.0,
+      "notes": ""
+    },
+    "p2-002": {
+      "technical_accuracy": 2.5,
+      "depth": 0.0,
+      "communication": 9.1,
+      "notes": ""
+    },
+    "p2-003": {
+      "technical_accuracy": 5.0,
+      "depth": 7.1,
+      "communication": 9.6,
+      "notes": ""
+    },
+    "p2-004": {
+      "technical_accuracy": 7.5,
+      "depth": 7.5,
+      "communication": 10.0,
+      "notes": ""
+    },
+    "p2-005": {
+      "technical_accuracy": 5.0,
+      "depth": 2.5,
+      "communication": 10.0,
+      "notes": ""
+    },
+    "p2-006": {
+      "technical_accuracy": 7.5,
+      "depth": 7.2,
+      "communication": 9.7,
+      "notes": ""
+    },
+    "p2-007": {
+      "technical_accuracy": 7.5,
+      "depth": 5.2,
+      "communication": 4.9,
+      "notes": ""
+    },
+    "p2-008": {
+      "technical_accuracy": 1.2,
+      "depth": 0.0,
+      "communication": 4.2,
+      "notes": ""
+    },
+    "p2-009": {
+      "technical_accuracy": 6.2,
+      "depth": 7.5,
+      "communication": 10.0,
+      "notes": ""
+    },
+    "p2-010": {
+      "technical_accuracy": 7.5,
+      "depth": 3.5,
+      "communication": 5.0,
+      "notes": ""
+    },
+    "p2-011": {
+      "technical_accuracy": 3.8,
+      "depth": 3.8,
+      "communication": 8.0,
+      "notes": ""
+    },
+    "p2-012": {
+      "technical_accuracy": 8.8,
+      "depth": 7.5,
+      "communication": 10.0,
+      "notes": ""
+    },
+    "p2-013": {
+      "technical_accuracy": 7.5,
+      "depth": 5.2,
+      "communication": 4.9,
+      "notes": ""
+    },
+    "p2-014": {
+      "technical_accuracy": 0.0,
+      "depth": 0.0,
+      "communication": 5.1,
+      "notes": ""
+    },
+    "p2-015": {
+      "technical_accuracy": 10.0,
+      "depth": 10.0,
+      "communication": 10.0,
+      "notes": ""
+    },
+    "p2-016": {
+      "technical_accuracy": 10.0,
+      "depth": 7.8,
+      "communication": 8.2,
+      "notes": ""
+    },
+    "p2-017": {
+      "technical_accuracy": 2.5,
+      "depth": 0.0,
+      "communication": 5.2,
+      "notes": ""
+    },
+    "p2-018": {
+      "technical_accuracy": 5.0,
+      "depth": 7.5,
+      "communication": 10.0,
+      "notes": ""
+    },
+    "p2-019": {
+      "technical_accuracy": 5.0,
+      "depth": 1.6,
+      "communication": 4.7,
+      "notes": ""
+    },
+    "p2-020": {
+      "technical_accuracy": 7.5,
+      "depth": 2.8,
+      "communication": 2.1,
+      "notes": ""
+    },
+    "p2-021": {
+      "technical_accuracy": 6.2,
+      "depth": 3.6,
+      "communication": 5.2,
+      "notes": ""
+    },
+    "p2-022": {
+      "technical_accuracy": 7.5,
+      "depth": 7.5,
+      "communication": 10.0,
+      "notes": ""
+    },
+    "p2-023": {
+      "technical_accuracy": 0.0,
+      "depth": 0.0,
+      "communication": 2.2,
+      "notes": ""
+    },
+    "p2-024": {
+      "technical_accuracy": 2.5,
+      "depth": 1.8,
+      "communication": 5.0,
+      "notes": ""
+    },
+    "p2-025": {
+      "technical_accuracy": 8.8,
+      "depth": 10.0,
+      "communication": 6.7,
+      "notes": ""
+    },
+    "p2-026": {
+      "technical_accuracy": 10.0,
+      "depth": 9.1,
+      "communication": 9.2,
+      "notes": ""
+    },
+    "p2-027": {
+      "technical_accuracy": 7.5,
+      "depth": 5.6,
+      "communication": 5.3,
+      "notes": ""
+    },
+    "p2-028": {
+      "technical_accuracy": 1.2,
+      "depth": 0.0,
+      "communication": 7.7,
+      "notes": ""
+    },
+    "p2-029": {
+      "technical_accuracy": 10.0,
+      "depth": 10.0,
+      "communication": 10.0,
+      "notes": ""
+    },
+    "p2-030": {
+      "technical_accuracy": 3.8,
+      "depth": 0.0,
+      "communication": 2.3,
+      "notes": ""
+    },
+    "p2-031": {
+      "technical_accuracy": 1.2,
+      "depth": 0.0,
+      "communication": 10.0,
+      "notes": ""
+    },
+    "p2-032": {
+      "technical_accuracy": 3.8,
+      "depth": 5.0,
+      "communication": 10.0,
+      "notes": ""
+    },
+    "p2-033": {
+      "technical_accuracy": 3.8,
+      "depth": 2.9,
+      "communication": 2.1,
+      "notes": ""
+    },
+    "p2-034": {
+      "technical_accuracy": 10.0,
+      "depth": 8.6,
+      "communication": 5.9,
+      "notes": ""
+    },
+    "p2-035": {
+      "technical_accuracy": 0.0,
+      "depth": 0.0,
+      "communication": 2.1,
+      "notes": ""
+    },
+    "p2-036": {
+      "technical_accuracy": 8.8,
+      "depth": 7.1,
+      "communication": 2.5,
+      "notes": ""
+    },
+    "p2-037": {
+      "technical_accuracy": 2.5,
+      "depth": 3.3,
+      "communication": 4.8,
+      "notes": ""
+    },
+    "p2-038": {
+      "technical_accuracy": 7.5,
+      "depth": 3.4,
+      "communication": 4.9,
+      "notes": ""
+    },
+    "p2-039": {
+      "technical_accuracy": 1.2,
+      "depth": 1.9,
+      "communication": 5.3,
+      "notes": ""
+    },
+    "p2-040": {
+      "technical_accuracy": 8.8,
+      "depth": 7.1,
+      "communication": 6.4,
+      "notes": ""
+    },
+    "p2-041": {
+      "technical_accuracy": 8.8,
+      "depth": 7.5,
+      "communication": 10.0,
+      "notes": ""
+    },
+    "p2-042": {
+      "technical_accuracy": 0.0,
+      "depth": 0.0,
+      "communication": 2.2,
+      "notes": ""
+    },
+    "p2-043": {
+      "technical_accuracy": 5.0,
+      "depth": 3.5,
+      "communication": 7.6,
+      "notes": ""
+    },
+    "p2-044": {
+      "technical_accuracy": 5.0,
+      "depth": 3.4,
+      "communication": 4.9,
+      "notes": ""
+    },
+    "p2-045": {
+      "technical_accuracy": 10.0,
+      "depth": 9.0,
+      "communication": 9.2,
+      "notes": ""
+    },
+    "p2-046": {
+      "technical_accuracy": 6.2,
+      "depth": 5.2,
+      "communication": 4.9,
+      "notes": ""
+    },
+    "p2-047": {
+      "technical_accuracy": 1.2,
+      "depth": 0.0,
+      "communication": 5.1,
+      "notes": ""
+    },
+    "p2-048": {
+      "technical_accuracy": 8.8,
+      "depth": 5.2,
+      "communication": 4.9,
+      "notes": ""
+    },
+    "p2-049": {
+      "technical_accuracy": 8.8,
+      "depth": 7.5,
+      "communication": 10.0,
+      "notes": ""
+    },
+    "p2-050": {
+      "technical_accuracy": 0.0,
+      "depth": 0.0,
+      "communication": 4.9,
+      "notes": ""
+    }
+  }
+}
