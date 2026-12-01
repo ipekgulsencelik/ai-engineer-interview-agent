@@ -146,3 +146,15 @@ def test_semantic_retrieval_path_runs(tmp_path) -> None:
         started = client.post(BASE, json={"starting_level": "SENIOR", "cv_skills": ["rag"], "max_questions": 2})
         assert started.status_code == 201, started.text
         assert started.json()["question"]["level"] == "SENIOR"
+
+
+def test_focus_categories_drive_the_first_question() -> None:
+    with client_for() as client:
+        body = client.post(
+            BASE,
+            json={"starting_level": "MID", "focus_categories": ["fine_tuning"], "max_questions": 3},
+        ).json()
+        assert body["question"]["category"] == "fine_tuning"
+
+        bad = client.post(BASE, json={"focus_categories": ["astrology"]})
+        assert bad.status_code == 422

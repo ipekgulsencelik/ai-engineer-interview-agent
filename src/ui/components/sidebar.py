@@ -5,6 +5,8 @@ import streamlit as st
 from src.ui.constants.navigation import (
     NAVIGATION_LABEL,
     NAVIGATION_OPTIONS,
+    NAVIGATION_REQUEST_KEY,
+    NAVIGATION_STATE_KEY,
     SIDEBAR_TITLE,
 )
 from src.ui.enums.navigation_page import (
@@ -19,6 +21,10 @@ class Sidebar:
 
     @staticmethod
     def render() -> NavigationPage:
+        requested = st.session_state.pop(NAVIGATION_REQUEST_KEY, None)
+        if requested is not None:
+            st.session_state[NAVIGATION_STATE_KEY] = requested
+
         sidebar = st.sidebar
 
         sidebar.title(
@@ -28,4 +34,5 @@ class Sidebar:
         return sidebar.radio(
             NAVIGATION_LABEL,
             NAVIGATION_OPTIONS,
+            key=NAVIGATION_STATE_KEY,
         )

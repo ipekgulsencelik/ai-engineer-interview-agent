@@ -47,11 +47,15 @@ def start_interview(
     store: InterviewSessionStoreDependency,
 ) -> StartInterviewResponse:
     """Start an adaptive interview and return its first question."""
-    session = service.start_session(
-        starting_level=request.starting_level.value,
-        cv_skills=request.cv_skills,
-        max_questions=request.max_questions,
-    )
+    try:
+        session = service.start_session(
+            starting_level=request.starting_level.value,
+            cv_skills=request.cv_skills,
+            focus_categories=request.focus_categories,
+            max_questions=request.max_questions,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, f"Invalid interview settings: {exc}") from exc
     session, question = _next_question_or_409(service, session)
     session_id = store.create(session)
     return StartInterviewResponse(

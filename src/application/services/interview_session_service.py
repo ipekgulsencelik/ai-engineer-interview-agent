@@ -29,6 +29,7 @@ from src.application.services.level_transition_service import (
 )
 from src.domain.entities.question import Question
 from src.domain.enums.level import Level
+from src.domain.enums.question_category import QuestionCategory
 from src.domain.evaluation.evaluator import Evaluator
 from src.domain.results.evaluation_result import EvaluationResult
 from src.domain.scoring.scoring_context import ScoringContext
@@ -67,6 +68,8 @@ class InterviewTurn:
 class InterviewSession:
     current_level: Level = Level.JR
     cv_skills: tuple[str, ...] = ()
+    # Categories the CV does not cover (CV gap), asked first in each rotation.
+    focus_categories: tuple[str, ...] = ()
     max_questions: int = DEFAULT_MAX_QUESTIONS
     turns: tuple[InterviewTurn, ...] = ()
     # Scores collected since the last level change; the transition window
@@ -131,6 +134,7 @@ class InterviewSessionService:
         *,
         starting_level: Level | str = Level.JR,
         cv_skills: Sequence[str] = (),
+        focus_categories: Sequence[str] = (),
         max_questions: int = DEFAULT_MAX_QUESTIONS,
     ) -> InterviewSession:
         if max_questions < 1:
@@ -138,6 +142,11 @@ class InterviewSessionService:
         return InterviewSession(
             current_level=Level(str(starting_level).upper()),
             cv_skills=tuple(skill.strip().lower() for skill in cv_skills if skill.strip()),
+            focus_categories=tuple(
+                str(QuestionCategory(category.strip().lower()))
+                for category in focus_categories
+                if category.strip()
+            ),
             max_questions=max_questions,
         )
 
@@ -197,7 +206,8 @@ class InterviewSessionService:
         2. at the current level, if any remain
         3. in the least-covered categories (minimum category diversity rule,
            so a high market weight cannot monopolise the interview)
-        4. among those, the ones semantic retrieval considers relevant, if any
+        4. in the CV-gap focus categories, if any remain in this rotation
+        5. among those, the ones semantic retrieval considers relevant, if any
         """
         asked = session.asked_question_ids
         pool = [q for q in self.question_repository.list_all() if q.id not in asked]
@@ -206,6 +216,10 @@ class InterviewSessionService:
         coverage = Counter(str(turn.question.category) for turn in session.turns)
         least = min((coverage[str(q.category)] for q in pool), default=0)
         pool = _narrow(pool, lambda q: coverage[str(q.category)] == least)
+
+        # CV gap: within the rotation, categories missing from the CV first.
+        focus = set(session.focus_categories)
+        pool = _narrow(pool, lambda q: str(q.category) in focus)
 
         if self.retriever is not None and not self._retrieval_disabled:
             focus = (self.focus_builder or _default_focus)(session)

@@ -230,3 +230,24 @@ def test_failing_retriever_does_not_stop_the_interview() -> None:
 
     assert len(session.turns) == 3
     assert len(calls) == 1  # disabled after the first failure
+
+
+def test_cv_gap_categories_are_asked_first_without_breaking_rotation() -> None:
+    service = make_service([6] * 10)
+    session = service.start_session(
+        starting_level="MID",
+        focus_categories=["fine_tuning", "evaluation"],
+        max_questions=10,
+    )
+
+    session, _ = run(service, session, 10)
+
+    order = [str(t.question.category) for t in session.turns]
+    assert set(order[:2]) == {"fine_tuning", "evaluation"}
+    assert len(set(order[:8])) == 8  # every category before any repeats
+    assert set(order[8:]) == {"fine_tuning", "evaluation"}
+
+
+def test_unknown_focus_category_is_rejected() -> None:
+    with pytest.raises(ValueError):
+        make_service([]).start_session(focus_categories=["astrology"])

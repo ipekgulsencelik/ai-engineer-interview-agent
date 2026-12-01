@@ -10,6 +10,12 @@ MAX_ANSWER_CHARS = 8000
 class StartInterviewRequest(BaseModel):
     starting_level: QuestionLevel = QuestionLevel.JR
     cv_skills: list[str] = Field(default_factory=list, max_length=100)
+    focus_categories: list[str] = Field(
+        default_factory=list,
+        max_length=8,
+        description="Interview categories to prioritise, e.g. the CV gap "
+        "(recommended_focus_areas from /cv/analyze).",
+    )
     max_questions: int = Field(default=15, ge=1, le=40)
 
 
