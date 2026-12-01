@@ -137,26 +137,27 @@ def test_uploaded_cv_is_deleted_after_analysis() -> None:
     assert after <= before
 
 
-def test_pdf_with_more_than_ten_pages_is_rejected_not_silently_truncated() -> None:
+def test_excessive_pdf_pages_are_413_not_partially_analyzed() -> None:
     with client() as c:
-        response = upload(c, text_pdf(["Candidate with RAG skills"], pages=11))
-    assert response.status_code == 400
-    assert "too many pages" in response.json()["detail"].lower()
+        response = upload(c, text_pdf(["Private CV"], pages=11))
+    assert response.status_code == 413, response.text
+    assert "too many PDF pages" in response.json()["detail"]
 
 
-def test_oversized_pdf_text_is_refused_before_skill_extraction(
+
+def test_oversized_pdf_text_is_rejected_with_413(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from src.infrastructure.cv import pdfplumber_cv_text_extractor
 
-    monkeypatch.setattr(pdfplumber_cv_text_extractor, "MAX_CV_EXTRACTED_CHARS", 20)
+    monkeypatch.setattr(pdfplumber_cv_text_extractor, "MAX_CV_TEXT_CHARS", 20)
     with client() as c:
         response = upload(c, text_pdf(["Technical CV with LangChain and Docker"]))
-    assert response.status_code == 400
-    assert "too long" in response.json()["detail"].lower()
+    assert response.status_code == 413, response.text
+    assert "text exceeds" in response.json()["detail"]
 
 
-def test_oversized_pdf_page_geometry_is_rejected(
+def test_oversized_pdf_page_geometry_is_rejected_with_413(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from src.infrastructure.cv import pdfplumber_cv_text_extractor
@@ -164,5 +165,5 @@ def test_oversized_pdf_page_geometry_is_rejected(
     monkeypatch.setattr(pdfplumber_cv_text_extractor, "MAX_CV_PAGE_AREA", 1000)
     with client() as c:
         response = upload(c, text_pdf(["Candidate engineer"]))
-    assert response.status_code == 400
-    assert "oversized pdf page" in response.json()["detail"].lower()
+    assert response.status_code == 413, response.text
+    assert "oversized PDF page" in response.json()["detail"]
