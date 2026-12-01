@@ -12,7 +12,6 @@ not a replacement. It is applied as ASGI middleware at the composition root.
 from __future__ import annotations
 
 import re
-from typing import Any
 
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
