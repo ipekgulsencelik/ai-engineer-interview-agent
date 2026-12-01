@@ -67,6 +67,36 @@ async def _acquire_cancellation_safe(
         raise
 
 
+
+async def _run_downstream_until_finished(
+    app: ASGIApp, scope: Scope, receive: Receive, send: Send
+) -> None:
+    """Do not free a quota slot while an abandoned HTTP worker still runs.
+
+    FastAPI synchronous endpoints and CV processing use worker threads that
+    may continue after a direct asyncio.Task.cancel on the HTTP task.
+    Shield the downstream task and drain its completion before releasing
+    the admission lease, even if the client has disconnected.
+    """
+
+    async def run() -> None:
+        with anyio.CancelScope(shield=True):
+            await app(scope, receive, send)
+
+    pending = asyncio.create_task(run())
+    try:
+        await asyncio.shield(pending)
+    except asyncio.CancelledError:
+        with anyio.CancelScope(shield=True):
+            try:
+                await pending
+            except Exception:
+                # If the HTTP caller is already cancelled, preserve that
+                # cancellation after its protected worker has finished.
+                pass
+        raise
+
+
 class CandidateAdmissionMiddleware:
     """Reject excess work before multipart, JSON parsing or model execution."""
 
@@ -131,9 +161,11 @@ class CandidateAdmissionMiddleware:
             return
 
         try:
-            await self._app(scope, receive, send)
+            await _run_downstream_until_finished(
+                self._app, scope, receive, send
+            )
         finally:
-            # Includes errors and cancelled uploads. Lease expiry also
-            # recovers from hard process termination, with a documented TTL.
+            # Releasing after the protected downstream task completes means a
+            # cancelled HTTP request cannot release a busy CV/LLM worker early.
             with anyio.CancelScope(shield=True):
                 await run_in_threadpool(admission.release, lease)
