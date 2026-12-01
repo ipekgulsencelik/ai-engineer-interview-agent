@@ -164,3 +164,36 @@ def test_cancelled_before_spawn_never_starts_worker(
     )
     with pytest.raises(IsolatedCVWorkerError, match="was cancelled"):
         extractor.extract_text(file_path=path)
+
+
+def test_cancellation_after_stdout_eof_interrupts_worker_wait(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    closed_path = tmp_path / "stdout-closed"
+    source = (
+        "import os,sys,time,pathlib; "
+        "sys.stdout.write('{\\\"status\\\": \\\"ok\\\", \\\"text\\\": \\\"hello\\\"}'); "
+        "sys.stdout.flush(); "
+        "os.close(1); "
+        f"pathlib.Path({str(closed_path)!r}).write_text('closed'); "
+        "time.sleep(30)"
+    )
+    cancelled = threading.Event()
+    extractor, path = _fake_worker(
+        tmp_path, monkeypatch, source, cancel_event=cancelled
+    )
+
+    def request_cancellation() -> None:
+        deadline = time.monotonic() + 3.0
+        while not closed_path.exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        cancelled.set()
+
+    trigger = threading.Thread(target=request_cancellation, daemon=True)
+    trigger.start()
+    try:
+        with pytest.raises(IsolatedCVWorkerError, match="was cancelled"):
+            extractor.extract_text(file_path=path)
+    finally:
+        trigger.join(timeout=3)
+    assert closed_path.exists()
