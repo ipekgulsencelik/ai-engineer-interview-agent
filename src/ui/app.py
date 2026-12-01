@@ -2,13 +2,17 @@ from __future__ import annotations
 
 import streamlit as st
 
+from src.config.settings import settings
 from src.ui.components.sidebar import (
     Sidebar,
 )
 from src.ui.enums.navigation_page import (
     NavigationPage,
 )
-from src.ui.security.streamlit_interview_auth import require_interview_login
+from src.ui.security.streamlit_interview_auth import (
+    logout_interview_user,
+    require_interview_login,
+)
 
 
 # Do not render candidate data on any UI page until the trusted OIDC
@@ -17,6 +21,10 @@ if not require_interview_login():
     st.stop()
 
 page = Sidebar.render()
+
+if settings.INTERVIEW_AUTH_ENABLED and st.sidebar.button("Sign out"):
+    logout_interview_user()
+    st.stop()
 
 
 if page == NavigationPage.INTERVIEW:
