@@ -172,7 +172,7 @@ def test_cancellation_after_stdout_eof_interrupts_worker_wait(
     closed_path = tmp_path / "stdout-closed"
     source = (
         "import os,sys,time,pathlib; "
-        "sys.stdout.write('{\\\"status\\\": \\\"ok\\\", \\\"text\\\": \\\"hello\\\"}'); "
+        "sys.stdout.write(__import__(\u0027json\u0027).dumps(dict(status=\u0027ok\u0027, text=\u0027hello\u0027))); "
         "sys.stdout.flush(); "
         "os.close(1); "
         f"pathlib.Path({str(closed_path)!r}).write_text('closed'); "
