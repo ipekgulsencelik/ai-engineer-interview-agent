@@ -70,6 +70,33 @@ def _read_bounded_output(
                 raise IsolatedCVWorkerError("PDF worker output exceeded limit")
 
 
+def _wait_for_worker(
+    proc: subprocess.Popen[bytes],
+    *,
+    deadline: float,
+    cancel_event: threading.Event | None,
+) -> None:
+    """Honor cancellation even when the worker has closed its stdout."""
+    while True:
+        if cancel_event is not None and cancel_event.is_set():
+            raise IsolatedCVWorkerError("PDF parsing was cancelled")
+        if proc.poll() is not None:
+            return
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise IsolatedCVWorkerError("PDF parsing exceeded time limit")
+        wait = (
+            min(remaining, _CANCEL_POLL_SECONDS)
+            if cancel_event is not None
+            else remaining
+        )
+        try:
+            proc.wait(timeout=wait)
+            return
+        except subprocess.TimeoutExpired:
+            continue
+
+
 def _terminate_and_reap(proc: subprocess.Popen[bytes]) -> None:
     """Kill the new process group before reaping the direct child."""
     try:
@@ -129,12 +156,9 @@ class IsolatedCVTextExtractor:
             output = _read_bounded_output(
                 proc, deadline=deadline, cancel_event=self._cancel_event
             )
-            try:
-                proc.wait(timeout=max(0.0, deadline - time.monotonic()))
-            except subprocess.TimeoutExpired as exc:
-                raise IsolatedCVWorkerError(
-                    "PDF parsing exceeded time limit"
-                ) from exc
+            _wait_for_worker(
+                proc, deadline=deadline, cancel_event=self._cancel_event
+            )
             if proc.returncode != 0:
                 raise IsolatedCVWorkerError("PDF worker failed")
             try:
