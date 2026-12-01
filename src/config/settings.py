@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import SecretStr
 
 from pydantic_settings import (
@@ -244,6 +246,10 @@ class Settings(BaseSettings):
     # remain denied until full owner authorization and isolated PDF processing.
     CANDIDATE_ADMISSION_ENABLED: bool = False
     CANDIDATE_ADMISSION_DB_PATH: str = "data/app/candidate-admission.sqlite"
+
+    # Experimental Linux subprocess PDF parser: opt-in for local test/development
+    # only; not a sandbox, never allowed for staging/production deployments.
+    CV_PARSER_BACKEND: Literal["local", "isolated_experimental"] = "local"
 
 
     # Trusted Streamlit-server bridge from native st.login/st.user OIDC to
