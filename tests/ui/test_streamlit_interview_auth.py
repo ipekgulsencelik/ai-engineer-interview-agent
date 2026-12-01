@@ -98,3 +98,11 @@ def test_production_ui_rejects_unauthenticated_demo_bypass(
     monkeypatch.setattr(settings, "INTERVIEW_AUTH_ENABLED", False)
     with pytest.raises(APIClientError, match="required"):
         auth_ui.interview_api_headers()
+
+
+
+def test_native_streamlit_oidc_dependencies_are_installed() -> None:
+    """Detect absent auth extras before the first st.login() click."""
+    from authlib.integrations.starlette_client import OAuth
+
+    assert OAuth is not None
