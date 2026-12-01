@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
+from typing import TypeVar
 
 import anyio
 from fastapi import HTTPException, Request
@@ -33,18 +34,47 @@ _WORKLOAD_ROUTES = {
 }
 
 
+_ResultT = TypeVar("_ResultT")
+
+
+async def _drain_protected_task(pending: asyncio.Task[_ResultT]) -> _ResultT:
+    """Keep a child task alive through repeated direct HTTP-task cancellations.
+
+    AnyIO shielding covers its outer CancelScopes; asyncio.shield prevents
+    each direct Task.cancel() on the caller from cancelling the child.
+    A repeat cancellation interrupts only the current wait, never the child
+    or the obligation to drain it before freeing its resource lease.
+    """
+    while not pending.done():
+        try:
+            with anyio.CancelScope(shield=True):
+                return await asyncio.shield(pending)
+        except asyncio.CancelledError:
+            if pending.cancelled():
+                raise
+            # A second (or later) direct Task.cancel must not abandon work.
+    return pending.result()
+
+
+async def _release_lease_cancellation_safe(
+    admission: CandidateAdmissionService,
+    lease: CandidateAdmissionLease,
+) -> None:
+    """Do not abandon SQLite cleanup even under repeated task cancellation."""
+
+    async def release() -> None:
+        with anyio.CancelScope(shield=True):
+            await run_in_threadpool(admission.release, lease)
+
+    await _drain_protected_task(asyncio.create_task(release()))
+
+
 async def _acquire_cancellation_safe(
     work: Callable[
         [], tuple[CandidateAdmissionService, CandidateAdmissionLease]
     ],
 ) -> tuple[CandidateAdmissionService, CandidateAdmissionLease]:
-    """Never abandon a background commit if the requesting task is cancelled.
-
-    asyncio.shield prevents direct asyncio.Task.cancel from cancelling the
-    acquisition task. An AnyIO shield protects worker completion from outer
-    cancelled scopes. If the request is cancelled, drain acquisition and
-    release the lease before re-raising cancellation.
-    """
+    """Recover a lease committed by a worker after HTTP cancellation."""
 
     async def run() -> tuple[
         CandidateAdmissionService, CandidateAdmissionLease
@@ -56,28 +86,20 @@ async def _acquire_cancellation_safe(
     try:
         return await asyncio.shield(pending)
     except asyncio.CancelledError:
-        with anyio.CancelScope(shield=True):
-            try:
-                admission, lease = await pending
-            except Exception:
-                # No successful admission result exists to release.
-                pass
-            else:
-                await run_in_threadpool(admission.release, lease)
+        try:
+            admission, lease = await _drain_protected_task(pending)
+        except Exception:
+            # No successful admission result exists to release.
+            pass
+        else:
+            await _release_lease_cancellation_safe(admission, lease)
         raise
-
 
 
 async def _run_downstream_until_finished(
     app: ASGIApp, scope: Scope, receive: Receive, send: Send
 ) -> None:
-    """Do not free a quota slot while an abandoned HTTP worker still runs.
-
-    FastAPI synchronous endpoints and CV processing use worker threads that
-    may continue after a direct asyncio.Task.cancel on the HTTP task.
-    Shield the downstream task and drain its completion before releasing
-    the admission lease, even if the client has disconnected.
-    """
+    """Do not release a quota slot while a cancelled HTTP worker still runs."""
 
     async def run() -> None:
         with anyio.CancelScope(shield=True):
@@ -87,13 +109,12 @@ async def _run_downstream_until_finished(
     try:
         await asyncio.shield(pending)
     except asyncio.CancelledError:
-        with anyio.CancelScope(shield=True):
-            try:
-                await pending
-            except Exception:
-                # If the HTTP caller is already cancelled, preserve that
-                # cancellation after its protected worker has finished.
-                pass
+        try:
+            await _drain_protected_task(pending)
+        except Exception:
+            # HTTP caller is already cancelled. Preserve that cancellation
+            # once the actual downstream worker is no longer active.
+            pass
         raise
 
 
@@ -167,5 +188,4 @@ class CandidateAdmissionMiddleware:
         finally:
             # Releasing after the protected downstream task completes means a
             # cancelled HTTP request cannot release a busy CV/LLM worker early.
-            with anyio.CancelScope(shield=True):
-                await run_in_threadpool(admission.release, lease)
+            await _release_lease_cancellation_safe(admission, lease)
