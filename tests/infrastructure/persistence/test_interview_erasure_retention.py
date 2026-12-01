@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+import threading
 from pathlib import Path
 
 from src.application.security.interview_ownership import VerifiedInterviewPrincipal
@@ -48,3 +49,48 @@ def test_old_schema_migrates_without_immediate_expiry(tmp_path: Path) -> None:
     assert repo.is_owner(session_id="legacy", principal=principal())
     assert repo.mark_expired_before(cutoff=123455, limit=100) == 0
     assert repo.mark_expired_before(cutoff=123456, limit=100) == 1
+
+
+def test_sqlite_operation_gate_serializes_independent_connections(
+    tmp_path: Path,
+) -> None:
+    """A second API worker cannot enter the graph while deletion holds the gate."""
+    path = tmp_path / "owners.sqlite"
+    first = SQLiteInterviewOwnershipRepository(path)
+    second = SQLiteInterviewOwnershipRepository(path)
+    entered = threading.Event()
+    release = threading.Event()
+    acquired = threading.Event()
+    errors: list[Exception] = []
+
+    def hold_gate() -> None:
+        try:
+            with first.exclusive():
+                entered.set()
+                assert release.wait(timeout=5)
+        except Exception as exc:
+            errors.append(exc)
+
+    def attempt_gate() -> None:
+        try:
+            assert entered.wait(timeout=5)
+            with second.exclusive():
+                acquired.set()
+        except Exception as exc:
+            errors.append(exc)
+
+    worker_a = threading.Thread(target=hold_gate)
+    worker_b = threading.Thread(target=attempt_gate)
+    worker_a.start()
+    assert entered.wait(timeout=5)
+    worker_b.start()
+    try:
+        assert not acquired.wait(timeout=0.1)
+    finally:
+        release.set()
+        worker_a.join(timeout=5)
+        worker_b.join(timeout=5)
+    assert not worker_a.is_alive()
+    assert not worker_b.is_alive()
+    assert not errors
+    assert acquired.is_set()
