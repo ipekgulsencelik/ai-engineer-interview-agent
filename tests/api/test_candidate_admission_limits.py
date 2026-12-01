@@ -420,23 +420,41 @@ def test_cancelled_anyio_scope_shields_downstream_lease_release(
         ).fetchone()[0] == 0
 
 
-def test_cancelled_asyncio_task_during_processing_releases_lease(
+def test_cancelled_http_task_keeps_lease_until_threadpool_worker_finishes(
     tmp_path: Path,
 ) -> None:
+    """Client cancellation cannot admit more work before PDF worker exits."""
+    from starlette.concurrency import run_in_threadpool
+
     container = _container(tmp_path)
-    entered = asyncio.Event()
+    entered = Event()
+    proceed = Event()
+
+    def busy_pdf_worker() -> None:
+        entered.set()
+        if not proceed.wait(timeout=5):
+            raise AssertionError("Timed out waiting to release PDF worker")
 
     async def downstream(*args):
-        entered.set()
-        await asyncio.Future()
+        # Like CV processing, this thread continues after the HTTP task
+        # is cancelled directly via asyncio.Task.cancel().
+        await run_in_threadpool(busy_pdf_worker)
 
     middleware = CandidateAdmissionMiddleware(downstream)
     scope = _scope(container, bearer=auth()["Authorization"])
 
     async def scenario() -> None:
         pending = asyncio.create_task(_send_request(middleware, scope))
-        await asyncio.wait_for(entered.wait(), timeout=5)
+        assert await asyncio.to_thread(entered.wait, 5)
         pending.cancel()
+        await asyncio.sleep(0)
+        # The client task was cancelled but the PDF worker is still active.
+        # Its quota slot MUST NOT become free before work ends.
+        with sqlite3.connect(tmp_path / "admission.sqlite") as conn:
+            assert conn.execute(
+                "SELECT COUNT(*) FROM candidate_admission_leases"
+            ).fetchone()[0] == 1
+        proceed.set()
         with pytest.raises(asyncio.CancelledError):
             await asyncio.wait_for(pending, timeout=5)
 
