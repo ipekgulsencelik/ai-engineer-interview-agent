@@ -44,3 +44,55 @@ class HTTPClient:
             raise APIClientError(
                 "API request failed.",
             ) from exc
+
+    @classmethod
+    def get_json(
+        cls,
+        *,
+        url: str,
+        timeout: int,
+    ) -> dict[str, Any]:
+        try:
+            response = cls._session.get(
+                url,
+                timeout=timeout,
+            )
+            response.raise_for_status()
+            return APIResponseValidator.validate_json_object(
+                value=response.json(),
+            )
+        except requests.RequestException as exc:
+            raise APIClientError(
+                "API request failed.",
+            ) from exc
+
+    @classmethod
+    def post_file(
+        cls,
+        *,
+        url: str,
+        field: str,
+        filename: str,
+        content: bytes,
+        content_type: str,
+        timeout: int,
+    ) -> dict[str, Any]:
+        try:
+            response = cls._session.post(
+                url,
+                files={field: (filename, content, content_type)},
+                timeout=timeout,
+            )
+        except requests.RequestException as exc:
+            raise APIClientError("API request failed.") from exc
+        if response.status_code >= 400:
+            raise APIClientError(_error_detail(response))
+        return APIResponseValidator.validate_json_object(value=response.json())
+
+
+def _error_detail(response: requests.Response) -> str:
+    try:
+        detail = response.json().get("detail")
+    except ValueError:
+        detail = None
+    return detail if isinstance(detail, str) else f"API error {response.status_code}."

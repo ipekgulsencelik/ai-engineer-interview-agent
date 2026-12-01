@@ -30,6 +30,8 @@ class CVGapAnalysisResult:
     alignment_score: float
 
     recommended_focus_areas: tuple[str, ...]
+    # (category, CV skills that evidence it) for each matched category.
+    evidence: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
     def __post_init__(self) -> None:
         CVGapAnalysisResultValidator.validate(

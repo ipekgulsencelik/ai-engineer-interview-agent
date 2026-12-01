@@ -16,11 +16,11 @@ class CandidateProfilePayloadExtractor:
     def get_detected_level(
         *,
         payload: dict[str, Any],
-    ) -> str:
+    ) -> str | None:
         return (
-            PayloadFieldExtractor.get_required_string(
-                payload,
-                "detected_level",
+            PayloadFieldExtractor.get_optional_string(
+                payload=payload,
+                key="detected_level",
             )
         )
 
@@ -31,8 +31,8 @@ class CandidateProfilePayloadExtractor:
     ) -> tuple[str, ...]:
         return (
             PayloadFieldExtractor.get_optional_string_tuple(
-                payload,
-                "skills",
+                payload=payload,
+                key="skills",
             )
             or ()
         )
@@ -44,8 +44,8 @@ class CandidateProfilePayloadExtractor:
     ) -> tuple[str, ...]:
         return (
             PayloadFieldExtractor.get_optional_string_tuple(
-                payload,
-                "weak_skills",
+                payload=payload,
+                key="weak_skills",
             )
             or ()
         )
@@ -57,8 +57,8 @@ class CandidateProfilePayloadExtractor:
     ) -> tuple[str, ...]:
         return (
             PayloadFieldExtractor.get_optional_string_tuple(
-                payload,
-                "target_roles",
+                payload=payload,
+                key="target_roles",
             )
             or ()
         )
@@ -70,8 +70,8 @@ class CandidateProfilePayloadExtractor:
     ) -> float:
         return (
             PayloadFieldExtractor.get_optional_float(
-                payload,
-                "years_of_experience",
+                payload=payload,
+                key="years_of_experience",
             )
             or 0.0
         )
@@ -83,8 +83,8 @@ class CandidateProfilePayloadExtractor:
     ) -> str | None:
         return (
             PayloadFieldExtractor.get_optional_string(
-                payload,
-                "summary",
+                payload=payload,
+                key="summary",
             )
         )
 
@@ -95,8 +95,8 @@ class CandidateProfilePayloadExtractor:
     ) -> tuple[str, ...]:
         return (
             PayloadFieldExtractor.get_optional_string_tuple(
-                payload,
-                "education",
+                payload=payload,
+                key="education",
             )
             or ()
         )
@@ -108,8 +108,8 @@ class CandidateProfilePayloadExtractor:
     ) -> tuple[str, ...]:
         return (
             PayloadFieldExtractor.get_optional_string_tuple(
-                payload,
-                "projects",
+                payload=payload,
+                key="projects",
             )
             or ()
         )

@@ -1,10 +1,7 @@
 from __future__ import annotations
 
-from fastapi import APIRouter
-from fastapi import Depends
-from fastapi import File
-from fastapi import HTTPException
-from fastapi import UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 
 from src.api.dependencies.cv_dependencies import (
     get_cv_analysis_orchestration_service,
@@ -16,12 +13,12 @@ from src.api.schemas.cv_analysis_response import (
     CVAnalysisResponse,
 )
 from src.api.storage.cv_upload_file_storage import (
-    CVUploadFileStorage,
+    CVUploadStorage,
+    CVUploadTooLargeError,
 )
 from src.application.services.cv_analysis_orchestration_service import (
     CVAnalysisOrchestrationService,
 )
-
 
 router = APIRouter(
     prefix="/cv",
@@ -41,22 +38,27 @@ async def analyze_cv(
     ),
 ) -> CVAnalysisResponse:
     """
-    End-to-end CV analysis endpoint.
+    Extract a candidate profile from a PDF CV and compare it with the
+    interview categories. The uploaded file is deleted after analysis.
     """
+    try:
+        content = await CVUploadStorage.read_limited(file)
+    except CVUploadTooLargeError as exc:
+        raise HTTPException(413, str(exc)) from exc
 
     try:
-        temp_file_path = await CVUploadFileStorage.save_to_temp_file(
-            file=file,
-        )
-
-        profile, gap_analysis = service.analyze_cv(
-            file_path=temp_file_path,
-        )
-
+        with CVUploadStorage.temporary_pdf(content) as path:
+            # PDF parsing and the LLM call block; keep the event loop free.
+            profile, gap_analysis = await run_in_threadpool(
+                service.analyze_cv,
+                file_path=path,
+            )
     except ValueError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001 - malformed PDFs raise many types
         raise HTTPException(
-            status_code=400,
-            detail=str(exc),
+            422,  # unprocessable content
+            "Could not read text from this PDF.",
         ) from exc
 
     return CVAnalysisResponseMapper.from_profile_and_gap_analysis(
