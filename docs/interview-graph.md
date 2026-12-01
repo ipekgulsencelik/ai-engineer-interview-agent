@@ -53,10 +53,14 @@ Generate the diagram from the code with
   every graph step is a checkpoint (about 170 KB per 4-answer interview).
   Retention/deletion arrives with user accounts; until then, delete the file
   to erase all interviews.
-- **Access.** There are no accounts yet: the interview id (128 random bits) is
-  the only key. Anyone with an interview link can read and continue that
-  interview, so do not share it. User accounts will bind interviews to their
-  owner.
+- **Access.** In local demo mode (`INTERVIEW_AUTH_ENABLED=false`), the
+  interview id remains the only access key; do not share the link or expose
+  that mode to external users. With verified bearer auth enabled, the
+  identity's issuer, tenant and subject are atomically bound to each session
+  before the first graph checkpoint. Both resume and answer endpoints deny
+  access to all other identities. Production refuses auth-disabled startup.
+  See `docs/interview-identity-ownership.md` for the limitations: signed
+  token issuance, real OIDC login and frontend auth are not yet integrated.
 
 - **Crash recovery.** If a stored checkpoint stops in `evaluate_answer`,
   `update_level`, or `select_question` after a submitted answer, the
