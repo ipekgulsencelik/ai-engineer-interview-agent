@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from src.application.ports.llm_client import LLMClient
+from src.config.environment import is_production_environment
 from src.config.settings import settings
 from src.infrastructure.config.app_paths import DEFAULT_QUESTION_BANK_PATH
 from src.infrastructure.market.market_data_store import DEFAULT_MARKET_DIR, MarketDataStore
@@ -103,7 +104,7 @@ class ServiceContainer:
             if interview_ownership_db_path is None
             else interview_ownership_db_path
         )
-        if settings.ENV.lower() in {"prod", "production"} and not self.interview_auth_enabled:
+        if is_production_environment(settings.ENV) and not self.interview_auth_enabled:
             raise RuntimeError("Interview authentication is required in production")
         if self.interview_auth_enabled and len(self._interview_auth_key.encode()) < 32:
             raise RuntimeError("INTERVIEW_AUTH_HMAC_KEY must be at least 32 bytes")

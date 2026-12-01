@@ -6,6 +6,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from src.api.http_observability import HTTPRequestObservabilityMiddleware
+from src.api.security.production_exposure_boundary import (
+    ProductionExposureBoundaryMiddleware,
+)
 from src.application.observability.http_server_telemetry import (
     HTTPServerTelemetryPort,
 )
@@ -118,6 +121,10 @@ def create_app(
         evaluation_dashboard_router,
         prefix="/api/v1",
     )
+
+    # Default-deny the entire HTTP surface in production. Only the
+    # explicitly owner-authorized interview API and liveness are exposed.
+    app.add_middleware(ProductionExposureBoundaryMiddleware)
 
     if http_telemetry is not None:
         instrument_http_app(app, telemetry=http_telemetry)

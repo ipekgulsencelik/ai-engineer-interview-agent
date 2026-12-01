@@ -6,6 +6,7 @@ import streamlit as st
 
 from src.ui.components.market_notice import load_market, render_market_notice
 from src.ui.exceptions.api_client_error import APIClientError
+from src.ui.security.streamlit_interview_auth import require_interview_login
 from src.ui.services.api_client import APIClient
 
 LEVELS = ("JR", "MID", "SENIOR")
@@ -59,6 +60,8 @@ class InterviewPage:
 
     @staticmethod
     def render() -> None:
+        if not require_interview_login():
+            return
         st.title("AI Engineer Interview")
         state = _state()
 
