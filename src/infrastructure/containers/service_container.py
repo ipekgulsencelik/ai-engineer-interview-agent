@@ -72,6 +72,9 @@ class ServiceContainer:
         use_semantic_retrieval: bool = True,
         market_data_directory: Path | str = DEFAULT_MARKET_DIR,
         interview_db_path: Path | str | None = _FROM_SETTINGS,
+        interview_auth_enabled: bool | None = None,
+        interview_auth_key: str | None = None,
+        interview_ownership_db_path: Path | str | None = None,
     ) -> None:
         if llm_client_factory is None and settings.GROQ_API_KEY.strip():
             llm_client_factory = _groq_client_factory
@@ -84,6 +87,52 @@ class ServiceContainer:
         # None or "" keeps interviews in memory (tests, demos).
         self._interview_db_path = (
             settings.INTERVIEW_DB_PATH if interview_db_path is _FROM_SETTINGS else interview_db_path
+        )
+        self.interview_auth_enabled = (
+            settings.INTERVIEW_AUTH_ENABLED
+            if interview_auth_enabled is None
+            else interview_auth_enabled
+        )
+        self._interview_auth_key = (
+            settings.INTERVIEW_AUTH_HMAC_KEY.get_secret_value()
+            if interview_auth_key is None
+            else interview_auth_key
+        )
+        self._interview_ownership_db_path = (
+            settings.INTERVIEW_OWNERSHIP_DB_PATH
+            if interview_ownership_db_path is None
+            else interview_ownership_db_path
+        )
+        if settings.ENV.lower() in {"prod", "production"} and not self.interview_auth_enabled:
+            raise RuntimeError("Interview authentication is required in production")
+        if self.interview_auth_enabled and len(self._interview_auth_key.encode()) < 32:
+            raise RuntimeError("INTERVIEW_AUTH_HMAC_KEY must be at least 32 bytes")
+        if self.interview_auth_enabled and not str(self._interview_ownership_db_path).strip():
+            raise RuntimeError("Interview ownership database path is required")
+
+    @cached_property
+    def interview_token_verifier(self):
+        from src.infrastructure.security.interview_token_verifier import (
+            HMACInterviewTokenVerifier,
+        )
+
+        return HMACInterviewTokenVerifier(
+            signing_key=self._interview_auth_key,
+            issuer=settings.INTERVIEW_AUTH_ISSUER,
+            audience=settings.INTERVIEW_AUTH_AUDIENCE,
+        )
+
+    @cached_property
+    def interview_ownership(self):
+        from src.application.security.interview_ownership import (
+            InterviewOwnershipService,
+        )
+        from src.infrastructure.persistence.sqlite_interview_ownership import (
+            SQLiteInterviewOwnershipRepository,
+        )
+
+        return InterviewOwnershipService(
+            SQLiteInterviewOwnershipRepository(self._interview_ownership_db_path)
         )
 
     @cached_property

@@ -6,6 +6,7 @@ from collections import defaultdict
 from fastapi import APIRouter, HTTPException, status
 
 from src.api.dependencies.interview_dependencies import (
+    InterviewAccessDependency,
     InterviewGraphDependency,
     MarketSourceDependency,
 )
@@ -46,11 +47,15 @@ router = APIRouter(
 )
 def start_interview(
     request: StartInterviewRequest,
+    access: InterviewAccessDependency,
     graph: InterviewGraphDependency,
     market_source: MarketSourceDependency,
 ) -> StartInterviewResponse:
     """Start an adaptive interview (a LangGraph thread) and return its first question."""
     session_id = secrets.token_urlsafe(16)
+    # Bind first: a storage failure cannot leave an unowned graph containing
+    # candidate data. Failed graph starts may leave a harmless reserved id.
+    access.bind(session_id)
     try:
         step = graph.start(
             session_id=session_id,
@@ -81,10 +86,12 @@ def start_interview(
 def submit_answer(
     session_id: str,
     request: SubmitAnswerRequest,
+    access: InterviewAccessDependency,
     graph: InterviewGraphDependency,
     market_source: MarketSourceDependency,
 ) -> SubmitAnswerResponse:
-    """Resume the interview graph with the answer; return the grade and next question."""
+    """Resume an authorized interview and return the next question."""
+    access.require(session_id)
     try:
         step = graph.answer(session_id, request.answer)
     except InterviewNotFoundError as exc:
@@ -115,10 +122,12 @@ def submit_answer(
 )
 def get_interview(
     session_id: str,
+    access: InterviewAccessDependency,
     graph: InterviewGraphDependency,
     market_source: MarketSourceDependency,
 ) -> InterviewSummaryResponse:
-    """Return progress, per-category scores and the answered turns."""
+    """Return only the requesting owner's interview summary."""
+    access.require(session_id)
     try:
         session = graph.session(session_id)
     except InterviewNotFoundError as exc:
