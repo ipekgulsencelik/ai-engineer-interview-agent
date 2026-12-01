@@ -178,7 +178,7 @@ def test_production_does_not_expose_future_websocket_routes(
 
 
 @pytest.mark.parametrize(
-    "env", ["production", "prod", "PRODUCTION", " production ", "\\t ProD  "]
+    "env", ["production", "prod", "PRODUCTION", " production ", "\t ProD  "]
 )
 def test_every_production_alias_requires_auth_at_startup(
     monkeypatch: pytest.MonkeyPatch, env: str
