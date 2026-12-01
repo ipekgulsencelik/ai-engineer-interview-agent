@@ -16,6 +16,9 @@ from src.application.graph.interview_graph import (  # noqa: E402
 from src.infrastructure.containers.service_container import (  # noqa: E402
     ServiceContainer,
 )
+from src.domain.entities.question import Question  # noqa: E402
+from src.domain.evaluation.evaluator import Evaluator  # noqa: E402
+from src.domain.results.evaluation_result import EvaluationResult  # noqa: E402
 
 
 def _container(path: Path) -> ServiceContainer:
@@ -26,17 +29,17 @@ def _container(path: Path) -> ServiceContainer:
     )
 
 
-class CrashOnceEvaluator:
-    def evaluate(self, *, question, answer):
+class CrashOnceEvaluator(Evaluator):
+    def evaluate(self, *, question: Question, answer: str) -> EvaluationResult:
         raise RuntimeError("Simulated crash during answer evaluation")
 
 
-class CountEvaluator:
-    def __init__(self, original) -> None:
+class CountEvaluator(Evaluator):
+    def __init__(self, original: Evaluator) -> None:
         self.original = original
         self.calls = 0
 
-    def evaluate(self, *, question, answer):
+    def evaluate(self, *, question: Question, answer: str) -> EvaluationResult:
         self.calls += 1
         return self.original.evaluate(question=question, answer=answer)
 
@@ -94,9 +97,7 @@ def test_recovery_of_checkpoint_after_scoring_before_recording(
     db = tmp_path / "recover-record.sqlite"
     first = _container(db)
     service = first.interview_session_service
-    original_record = service.record_answer
-
-    def crash_before_record(*args, **kwargs):
+    def crash_before_record(*args: object, **kwargs: object) -> None:
         raise RuntimeError("Simulated crash during record")
 
     service.record_answer = crash_before_record  # type: ignore[method-assign]
@@ -107,7 +108,6 @@ def test_recovery_of_checkpoint_after_scoring_before_recording(
         first.interview_graph._config("record")
     )
     assert UPDATE_LEVEL in snapshot.next
-    service.record_answer = original_record  # type: ignore[method-assign]
 
     restarted = _container(db)
     counter = CountEvaluator(restarted.interview_session_service.evaluator)
