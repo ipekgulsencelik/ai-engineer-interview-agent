@@ -10,6 +10,7 @@ unowned candidate endpoints inaccessible in production.
 from __future__ import annotations
 
 from fastapi import HTTPException, Request
+from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -117,7 +118,8 @@ class CandidateDataAuthenticationMiddleware:
 
             # A declared length can be absent or dishonest. Bound actual
             # ASGI bytes before any multipart parser or CV worker is invoked.
-            with open_private_cv_spool() as spool:
+            spool = open_private_cv_spool()
+            try:
                 try:
                     body_bytes = await spool_cv_body(receive, spool)
                 except CVRequestBodyTooLarge:
@@ -144,5 +146,9 @@ class CandidateDataAuthenticationMiddleware:
                     send,
                 )
                 return
+            finally:
+                # Cleanup may close/unlink a rolled temporary file. Keep disk
+                # operations off the event loop even on errors/cancellation.
+                await run_in_threadpool(spool.close)
 
         await self._app(scope, receive, send)
