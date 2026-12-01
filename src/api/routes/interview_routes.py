@@ -14,6 +14,7 @@ from src.api.schemas.interview.session_schemas import (
     InterviewProgress,
     InterviewSummaryResponse,
     QuestionView,
+    SelectionView,
     StartInterviewRequest,
     StartInterviewResponse,
     SubmitAnswerRequest,
@@ -61,7 +62,7 @@ def start_interview(
     return StartInterviewResponse(
         session_id=session_id,
         progress=_progress(session),
-        question=_question_view(question),
+        question=_question_view(question, selection=_selection(service, session, question)),
     )
 
 
@@ -93,7 +94,14 @@ def submit_answer(
         level_before=str(outcome.turn.level_before),
         level_after=str(outcome.turn.level_after),
         progress=_progress(session),
-        next_question=_question_view(next_question) if next_question else None,
+        next_question=(
+            _question_view(
+                next_question,
+                selection=_selection(service, session, next_question),
+            )
+            if next_question
+            else None
+        ),
     )
 
 
@@ -163,7 +171,19 @@ def _progress(session: InterviewSession) -> InterviewProgress:
     )
 
 
-def _question_view(question: Question) -> QuestionView:
+def _selection(service, session: InterviewSession, question: Question) -> SelectionView | None:
+    breakdown = service.explain(session, question)
+    if not all(hasattr(breakdown, f) for f in ("market", "cv_gap", "level_fit", "final_score")):
+        return None
+    return SelectionView(
+        market=breakdown.market,
+        cv_gap=breakdown.cv_gap,
+        level_fit=breakdown.level_fit,
+        final_score=breakdown.final_score,
+    )
+
+
+def _question_view(question: Question, *, selection: SelectionView | None = None) -> QuestionView:
     return QuestionView(
         id=question.id,
         text=question.text,
@@ -171,6 +191,7 @@ def _question_view(question: Question) -> QuestionView:
         level=str(question.level),
         question_type=str(question.question_type),
         difficulty=question.difficulty,
+        selection=selection,
     )
 
 

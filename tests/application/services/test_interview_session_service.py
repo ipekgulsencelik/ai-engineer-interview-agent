@@ -26,7 +26,7 @@ from src.infrastructure.evaluators.keyword_coverage_evaluator import (
 from src.infrastructure.repositories.json_question_repository_builder import (
     JsonQuestionRepositoryBuilder,
 )
-from src.services.weighted_scoring_engine import WeightedScoringEngine
+from src.domain.scoring.question_priority_scorer import QuestionPriorityScorer
 
 BANK = Path(__file__).resolve().parents[3] / "data/question_bank/questions.json"
 
@@ -42,7 +42,7 @@ class ScriptedEvaluator(Evaluator):
 def make_service(scores: list[float] | None = None, **kwargs) -> InterviewSessionService:
     return InterviewSessionService(
         question_repository=JsonQuestionRepositoryBuilder.build_default(file_path=BANK),
-        scoring_engine=WeightedScoringEngine(),
+        scoring_engine=QuestionPriorityScorer(),
         evaluator=ScriptedEvaluator(scores) if scores is not None else KeywordCoverageEvaluator(),
         **kwargs,
     )

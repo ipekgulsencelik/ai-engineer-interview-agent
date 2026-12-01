@@ -68,7 +68,8 @@ class InterviewTurn:
 class InterviewSession:
     current_level: Level = Level.JR
     cv_skills: tuple[str, ...] = ()
-    # Categories the CV does not cover (CV gap), asked first in each rotation.
+    # Categories the CV does not cover or marks weak (CV gap); passed to the
+    # scoring engine as ScoringContext.weak_areas.
     focus_categories: tuple[str, ...] = ()
     max_questions: int = DEFAULT_MAX_QUESTIONS
     turns: tuple[InterviewTurn, ...] = ()
@@ -99,6 +100,7 @@ class InterviewSession:
             cv_skills=self.cv_skills,
             asked_question_ids=self.asked_question_ids,
             recent_scores=self.scores_at_level,
+            weak_areas=self.focus_categories,
         )
 
 
@@ -206,8 +208,10 @@ class InterviewSessionService:
         2. at the current level, if any remain
         3. in the least-covered categories (minimum category diversity rule,
            so a high market weight cannot monopolise the interview)
-        4. in the CV-gap focus categories, if any remain in this rotation
-        5. among those, the ones semantic retrieval considers relevant, if any
+        4. among those, the ones semantic retrieval considers relevant, if any
+
+        The scoring engine then ranks the pool; with QuestionPriorityScorer
+        (decision 8) CV-gap categories come first through the cv_gap term.
         """
         asked = session.asked_question_ids
         pool = [q for q in self.question_repository.list_all() if q.id not in asked]
@@ -217,9 +221,6 @@ class InterviewSessionService:
         least = min((coverage[str(q.category)] for q in pool), default=0)
         pool = _narrow(pool, lambda q: coverage[str(q.category)] == least)
 
-        # CV gap: within the rotation, categories missing from the CV first.
-        focus = set(session.focus_categories)
-        pool = _narrow(pool, lambda q: str(q.category) in focus)
 
         if self.retriever is not None and not self._retrieval_disabled:
             focus = (self.focus_builder or _default_focus)(session)
@@ -238,6 +239,11 @@ class InterviewSessionService:
                 pool = _narrow(pool, lambda q: q.id in relevant)
 
         return pool
+
+    def explain(self, session: InterviewSession, question: Question) -> object:
+        """The scoring engine's result for this question in this session,
+        e.g. a PriorityBreakdown, to show why it was chosen."""
+        return self.scoring_engine.score(question=question, context=session.scoring_context())
 
     def _score(self, question: Question, context: ScoringContext) -> float:
         # Engines return either a float or a breakdown with final_score.

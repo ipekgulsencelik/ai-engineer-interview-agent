@@ -94,6 +94,8 @@ class InterviewPage:
         question = state["question"]
         st.caption(f"{question['level']} · {question['category']} · {question['question_type']}")
         st.subheader(question["text"])
+        if question.get("selection"):
+            st.caption(InterviewPage._why(question["selection"]))
 
         with st.form(f"answer_{question['id']}", clear_on_submit=True):
             answer = st.text_area("Your answer", height=220)
@@ -122,6 +124,21 @@ class InterviewPage:
         if result["progress"]["finished"]:
             state["summary"] = APIClient.get_interview(session_id=state["session_id"])
         st.rerun()
+
+    @staticmethod
+    def _why(selection: dict[str, Any]) -> str:
+        reasons = []
+        if selection["cv_gap"] >= 1.0:
+            reasons.append("not covered by your CV")
+        if selection["market"] >= 0.8:
+            reasons.append("in high market demand")
+        if selection["level_fit"] < 1.0:
+            reasons.append("from an adjacent level")
+        detail = (
+            f"priority {selection['final_score']:.2f} = 0.50×market {selection['market']:.2f}"
+            f" + 0.35×CV gap {selection['cv_gap']:.1f} + 0.15×level {selection['level_fit']:.1f}"
+        )
+        return ("Asked because it is " + " and ".join(reasons) + ". " if reasons else "") + detail
 
     @staticmethod
     def _render_last_result(last: dict[str, Any]) -> None:

@@ -112,7 +112,7 @@ class ServiceContainer:
         from src.infrastructure.repositories.json_question_repository_builder import (
             JsonQuestionRepositoryBuilder,
         )
-        from src.services.weighted_scoring_engine import WeightedScoringEngine
+        from src.domain.scoring.question_priority_scorer import QuestionPriorityScorer
 
         retriever = None
         if self._use_semantic_retrieval:
@@ -130,7 +130,7 @@ class ServiceContainer:
             question_repository=JsonQuestionRepositoryBuilder.build_default(
                 file_path=self._question_bank_path,
             ),
-            scoring_engine=WeightedScoringEngine(),
+            scoring_engine=QuestionPriorityScorer(),
             evaluator=self.evaluation.evaluator,
             retriever=retriever,
         )

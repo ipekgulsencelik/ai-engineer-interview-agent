@@ -23,6 +23,15 @@ class SubmitAnswerRequest(BaseModel):
     answer: str = Field(min_length=1, max_length=MAX_ANSWER_CHARS)
 
 
+class SelectionView(BaseModel):
+    """Why the question was chosen: the decision-8 formula components."""
+
+    market: float
+    cv_gap: float
+    level_fit: float
+    final_score: float
+
+
 class QuestionView(BaseModel):
     id: str
     text: str
@@ -30,6 +39,7 @@ class QuestionView(BaseModel):
     level: str
     question_type: str
     difficulty: int
+    selection: SelectionView | None = None
 
 
 class EvaluationView(BaseModel):

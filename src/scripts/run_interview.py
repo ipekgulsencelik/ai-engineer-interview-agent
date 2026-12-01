@@ -30,7 +30,7 @@ from src.infrastructure.evaluators.keyword_coverage_evaluator import (
 from src.infrastructure.repositories.json_question_repository_builder import (
     JsonQuestionRepositoryBuilder,
 )
-from src.services.weighted_scoring_engine import WeightedScoringEngine
+from src.domain.scoring.question_priority_scorer import QuestionPriorityScorer
 
 DEFAULT_BANK = Path("data/question_bank/questions.json")
 
@@ -49,7 +49,7 @@ def build_service(*, bank: Path, semantic: bool) -> InterviewSessionService:
 
     return InterviewSessionService(
         question_repository=JsonQuestionRepositoryBuilder.build_default(file_path=bank),
-        scoring_engine=WeightedScoringEngine(),
+        scoring_engine=QuestionPriorityScorer(),
         evaluator=KeywordCoverageEvaluator(),
         retriever=retriever,
     )
@@ -130,6 +130,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Adaptive AI Engineer interview (terminal).")
     parser.add_argument("--level", default="JR", choices=["JR", "MID", "SENIOR"])
     parser.add_argument("--skills", default="", help="comma-separated CV skills")
+    parser.add_argument("--focus", default="", help="comma-separated CV-gap categories, e.g. evaluation,fine_tuning")
     parser.add_argument("--questions", type=int, default=8)
     parser.add_argument("--bank", type=Path, default=DEFAULT_BANK)
     parser.add_argument("--semantic", action="store_true", help="use the Chroma index for relevance")
@@ -140,6 +141,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     session = service.start_session(
         starting_level=args.level,
         cv_skills=[s for s in args.skills.split(",") if s.strip()],
+        focus_categories=[c for c in args.focus.split(",") if c.strip()],
         max_questions=args.questions,
     )
     answer_for = demo_answer if args.demo else _interactive_answer

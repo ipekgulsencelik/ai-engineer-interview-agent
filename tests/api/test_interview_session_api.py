@@ -158,3 +158,23 @@ def test_focus_categories_drive_the_first_question() -> None:
 
         bad = client.post(BASE, json={"focus_categories": ["astrology"]})
         assert bad.status_code == 422
+
+
+def test_each_question_explains_its_selection() -> None:
+    with client_for() as client:
+        body = client.post(
+            BASE,
+            json={
+                "starting_level": "MID",
+                # Covers every category except evaluation.
+                "cv_skills": ["LLM", "prompt engineering", "RAG", "Pinecone", "LangChain", "Docker", "LoRA"],
+                "focus_categories": ["evaluation"],
+            },
+        ).json()
+        selection = body["question"]["selection"]
+        assert body["question"]["category"] == "evaluation"
+        assert selection["cv_gap"] == 1.0
+        assert selection["level_fit"] == 1.0
+        assert selection["final_score"] == round(
+            0.5 * selection["market"] + 0.35 * selection["cv_gap"] + 0.15 * selection["level_fit"], 4
+        )
