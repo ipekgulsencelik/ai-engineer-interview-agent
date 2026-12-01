@@ -1,10 +1,11 @@
 # Phase 4 — Isolated CV parsing, experimental increment
 
-**Status: adapter implemented, NOT enabled in API dependency injection.**
+**Status: experimental and explicitly opt-in for development/test; disabled by default. No production approval.**
 
-The current `PdfPlumberCVTextExtractor` still powers the CV analysis
-pipeline. `IsolatedCVTextExtractor` is an alternative infrastructure
-implementation of the existing application port. It starts a separate Linux
+By default the existing `PdfPlumberCVTextExtractor` still powers the CV
+pipeline. Set `CV_PARSER_BACKEND=isolated_experimental` only for explicit
+Linux development/test experiments. `IsolatedCVTextExtractor` is an
+alternative infrastructure implementation of the existing application port. It starts a separate Linux
 Python process, invokes the same bounded pdfplumber extraction routine, and
 communicates with JSON over stdout.
 
@@ -32,10 +33,13 @@ communicates with JSON over stdout.
    privileges, network and filesystem namespace. Container/OS-level
    no-network, read-only filesystem, no-new-privileges, syscall filtering,
    input-file-only mounts, runtime accounting and image hardening are pending.
-2. **Not integrated with HTTP cancellation.** An optional cancellation event
-   exists, but the API adapter and request/worker lifetime do not pass it
-   yet. The existing authenticated pre-body limits and request admission
-   logic are unchanged.
+2. **HTTP integration is experimental.** The selected extractor is wired
+   through `ServiceContainer` and `CVContainer` when explicitly opted in;
+   the app rejects experimental selection outside development/test, and
+   rejects it on non-Linux hosts. No independent API cancellation event is
+   passed to the worker yet. Authenticated pre-body limits, admission leases
+   and production deny-by-default remain unchanged. Cancellation must not
+   release an admission lease before the real worker exits.
 3. **No durable resource ownership.** Candidate-specific CV/analysis
    authorization, storage ownership, erasure, backup retention and real
    Keycloak/OIDC staging acceptance remain Issue #72 requirements.
@@ -50,6 +54,20 @@ communicates with JSON over stdout.
    still receives extracted PII as plaintext after parsing.
 6. **Release blocker #47 remains open.** Do not broaden the production route
    allowlist, publish the release image, or claim regulatory compliance.
+
+## Developer opt-in (Linux only)
+
+The default remains `CV_PARSER_BACKEND=local` on all systems. For **only
+synthetic/test CV data** in local Linux development, use:
+
+```bash
+CV_PARSER_BACKEND=isolated_experimental uv run pytest -q tests/infrastructure/test_experimental_cv_parser_composition.py
+```
+
+For Windows development leave this setting at `local`; never silently fall
+back from an explicitly requested isolated worker. The experimental flag is
+rejected in `staging`, `prod` and `production` environments. This is **not**
+a supported deployment configuration for real candidate documents.
 
 ## Verification
 
