@@ -10,14 +10,22 @@ unowned candidate endpoints inaccessible in production.
 from __future__ import annotations
 
 from fastapi import HTTPException, Request
+from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from src.api.app_state import get_service_container
+from src.api.security.bounded_cv_request import (
+    CV_HTTP_BODY_MAX_BYTES,
+    CVRequestBodyMalformed,
+    CVRequestBodyTooLarge,
+    open_private_cv_spool,
+    replay_spooled_cv_body,
+    spool_cv_body,
+)
 from src.api.security.candidate_identity import authenticate_candidate
-from src.api.storage.cv_upload_file_storage import MAX_CV_BYTES
 
-MAX_CV_MULTIPART_HTTP_BYTES = MAX_CV_BYTES + 1024 * 1024
+MAX_CV_MULTIPART_HTTP_BYTES = CV_HTTP_BODY_MAX_BYTES
 _PROTECTED_PREFIXES = (
     "/api/v1/cv",
     "/api/v1/evaluations",
@@ -107,5 +115,40 @@ class CandidateDataAuthenticationMiddleware:
                     status_code=413,
                 )(scope, receive, send)
                 return
+
+            # A declared length can be absent or dishonest. Bound actual
+            # ASGI bytes before any multipart parser or CV worker is invoked.
+            spool = open_private_cv_spool()
+            try:
+                try:
+                    body_bytes = await spool_cv_body(receive, spool)
+                except CVRequestBodyTooLarge:
+                    await JSONResponse(
+                        {"detail": "CV upload exceeds request size limit."},
+                        status_code=413,
+                    )(scope, receive, send)
+                    return
+                except CVRequestBodyMalformed:
+                    await JSONResponse(
+                        {"detail": "Invalid CV upload stream."},
+                        status_code=400,
+                    )(scope, receive, send)
+                    return
+
+                if size is not None and size != body_bytes:
+                    await JSONResponse(
+                        {"detail": "Invalid upload length."}, status_code=400
+                    )(scope, receive, send)
+                    return
+                await self._app(
+                    scope,
+                    replay_spooled_cv_body(receive, spool, length=body_bytes),
+                    send,
+                )
+                return
+            finally:
+                # Cleanup may close/unlink a rolled temporary file. Keep disk
+                # operations off the event loop even on errors/cancellation.
+                await run_in_threadpool(spool.close)
 
         await self._app(scope, receive, send)

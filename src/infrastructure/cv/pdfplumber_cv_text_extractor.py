@@ -16,6 +16,7 @@ from src.infrastructure.validators.cv_file_validator import CVFileValidator
 
 MAX_CV_PAGES = 10
 MAX_CV_TEXT_CHARS = 20_000
+MAX_CV_PAGE_AREA = 4_000_000  # Maximum supported PDF page geometry
 
 
 class CVResourceLimitError(ValueError):
@@ -36,6 +37,18 @@ class PdfPlumberCVTextExtractor(CVTextExtractor):
                 raise CVResourceLimitError("CV contains too many PDF pages.")
 
             for page in pdf.pages:
+                # Check geometry before text or glyph extraction. This does not
+                # replace a sandbox with CPU/memory/time budgets.
+                if (
+                    page.width <= 0
+                    or page.height <= 0
+                    or page.width * page.height > MAX_CV_PAGE_AREA
+                ):
+                    raise CVResourceLimitError("CV contains an oversized PDF page.")
+                if len(page.chars) > MAX_CV_TEXT_CHARS - text_length:
+                    raise CVResourceLimitError(
+                        "CV text exceeds the supported limit."
+                    )
                 text = page.extract_text()
                 if not text:
                     continue

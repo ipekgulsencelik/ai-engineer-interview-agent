@@ -36,7 +36,10 @@ def test_rejects_oversized_extracted_text_before_next_page_or_llm(
 ) -> None:
     path = tmp_path / "synthetic.pdf"
     path.write_bytes(b"%PDF-test")
-    page = SimpleNamespace(extract_text=lambda: "P" * (cv.MAX_CV_TEXT_CHARS + 1))
+    page = SimpleNamespace(
+        width=612, height=792, chars=[],
+        extract_text=lambda: "P" * (cv.MAX_CV_TEXT_CHARS + 1),
+    )
 
     class FakePDF:
         pages = [page]
@@ -57,11 +60,75 @@ def test_combined_text_limit_includes_page_separators(
 ) -> None:
     path = tmp_path / "synthetic.pdf"
     path.write_bytes(b"%PDF-test")
-    first = SimpleNamespace(extract_text=lambda: "x" * (cv.MAX_CV_TEXT_CHARS - 1))
-    second = SimpleNamespace(extract_text=lambda: "y")
+    first = SimpleNamespace(
+        width=612, height=792, chars=[],
+        extract_text=lambda: "x" * (cv.MAX_CV_TEXT_CHARS - 1),
+    )
+    second = SimpleNamespace(
+        width=612, height=792, chars=[], extract_text=lambda: "y",
+    )
 
     class FakePDF:
         pages = [first, second]
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return None
+
+    monkeypatch.setattr(cv.pdfplumber, "open", lambda _: FakePDF())
+    with pytest.raises(CVResourceLimitError, match="text exceeds"):
+        PdfPlumberCVTextExtractor().extract_text(file_path=path)
+
+
+
+@pytest.mark.parametrize(
+    ("width", "height"), [(50_000, 100), (0, 100), (612, -1)]
+)
+def test_rejects_unsupported_page_geometry_before_text_parsing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, width: int, height: int
+) -> None:
+    path = tmp_path / "synthetic-geometry.pdf"
+    path.write_bytes(b"%PDF-test")
+
+    def forbidden_extract() -> str:
+        raise AssertionError("text extraction must not run on oversized pages")
+
+    page = SimpleNamespace(
+        width=width, height=height, chars=[], extract_text=forbidden_extract
+    )
+
+    class FakePDF:
+        pages = [page]
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return None
+
+    monkeypatch.setattr(cv.pdfplumber, "open", lambda _: FakePDF())
+    with pytest.raises(CVResourceLimitError, match="oversized PDF page"):
+        PdfPlumberCVTextExtractor().extract_text(file_path=path)
+
+
+def test_excessive_glyph_count_rejected_before_text_extraction(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "synthetic-glyphs.pdf"
+    path.write_bytes(b"%PDF-test")
+
+    def forbidden_extract() -> str:
+        raise AssertionError("text extraction must not run after glyph budget")
+
+    page = SimpleNamespace(
+        width=612, height=792, chars=[None] * (cv.MAX_CV_TEXT_CHARS + 1),
+        extract_text=forbidden_extract,
+    )
+
+    class FakePDF:
+        pages = [page]
 
         def __enter__(self):
             return self
