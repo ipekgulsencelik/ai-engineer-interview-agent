@@ -33,6 +33,9 @@ _ORIGINAL_START = APIClient.start_interview.__func__
 _ORIGINAL_SUBMIT = APIClient.submit_interview_answer.__func__
 _ORIGINAL_GET = APIClient.get_interview.__func__
 _ORIGINAL_MARKET = APIClient.get_market.__func__
+_ORIGINAL_CV = APIClient.analyze_cv.__func__
+_ORIGINAL_EVALUATE = APIClient.evaluate_answer.__func__
+_ORIGINAL_NEXT_QUESTION = APIClient.get_next_question.__func__
 
 
 def bridge() -> OIDCInterviewBearerBridge:
@@ -163,13 +166,13 @@ def test_candidate_api_client_scopes_bearer_to_cv_and_evaluation(
 
     monkeypatch.setattr(HTTPClient, "post_json", classmethod(fake_post))
     monkeypatch.setattr(HTTPClient, "post_file", classmethod(fake_file))
-    APIClient.analyze_cv.__func__(
+    _ORIGINAL_CV(
         APIClient, filename="candidate.pdf", content=b"%PDF-mock"
     )
-    APIClient.evaluate_answer.__func__(
+    _ORIGINAL_EVALUATE(
         APIClient, question_id="q1", answer="My answer"
     )
-    APIClient.get_next_question.__func__(
+    _ORIGINAL_NEXT_QUESTION(
         APIClient, query="graph systems"
     )
     assert len(sent) == 3

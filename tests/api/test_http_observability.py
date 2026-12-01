@@ -178,9 +178,10 @@ def test_health_app_routes_and_opt_in_instrumentation() -> None:
     )
 
     default_app = create_app()
-    assert [entry.cls.__name__ for entry in default_app.user_middleware] == [
+    assert {entry.cls.__name__ for entry in default_app.user_middleware} == {
         "ProductionExposureBoundaryMiddleware",
-    ]
+        "CandidateDataAuthenticationMiddleware",
+    }
 
 
 def test_normalization_has_bounded_methods_and_status_family() -> None:

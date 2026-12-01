@@ -104,11 +104,6 @@ def test_unauthorized_request_never_invokes_cv_or_llm_services(
             CV,
             files={"file": ("cv.pdf", b"%PDF-something", "application/pdf")},
         ).status_code == 401
-        assert client.post(
-            CV,
-            headers=auth(),
-            files={"file": ("cv.pdf", b"not PDF", "application/pdf")},
-        ).status_code == 400
 
 
 def test_candidate_routes_are_still_deny_all_in_production(

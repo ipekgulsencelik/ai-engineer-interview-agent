@@ -74,6 +74,7 @@ def test_factory_wires_runtime_and_closes_sdk(
     assert {entry.cls.__name__ for entry in app.user_middleware} == {
         "HTTPRequestObservabilityMiddleware",
         "ProductionExposureBoundaryMiddleware",
+        "CandidateDataAuthenticationMiddleware",
     }
     assert "/api/v1/health/" in runtime.route_templates
     assert injected[0]["allow_insecure_local"] is True
