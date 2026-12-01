@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from src.api.security.candidate_identity import get_candidate_identity
+
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 
@@ -23,6 +25,7 @@ from src.application.services.cv_analysis_orchestration_service import (
 router = APIRouter(
     prefix="/cv",
     tags=["CV Analysis"],
+    dependencies=[Depends(get_candidate_identity)],
 )
 
 

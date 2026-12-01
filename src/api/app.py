@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from src.api.http_observability import HTTPRequestObservabilityMiddleware
+from src.api.security.candidate_body_gate import CandidateDataAuthenticationMiddleware
 from src.api.security.production_exposure_boundary import (
     ProductionExposureBoundaryMiddleware,
 )
@@ -124,6 +125,10 @@ def create_app(
 
     # Default-deny the entire HTTP surface in production. Only the
     # explicitly owner-authorized interview API and liveness are exposed.
+    # Candidate-data APIs must authenticate before FastAPI body parsing.
+    # Add before the production exposure gate: Starlette runs the last-added
+    # middleware first, so production still denies these unowned routes.
+    app.add_middleware(CandidateDataAuthenticationMiddleware)
     app.add_middleware(ProductionExposureBoundaryMiddleware)
 
     if http_telemetry is not None:

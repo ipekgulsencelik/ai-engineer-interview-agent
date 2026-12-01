@@ -93,17 +93,25 @@ class HTTPClient:
         content: bytes,
         content_type: str,
         timeout: int,
+        headers: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         try:
+            extra: dict[str, Any] = {"allow_redirects": False}
+            if headers is not None:
+                extra["headers"] = headers
             response = cls._session.post(
                 url,
                 files={field: (filename, content, content_type)},
                 timeout=timeout,
+                **extra,
             )
         except requests.RequestException as exc:
             raise APIClientError("API request failed.") from exc
-        if response.status_code >= 400:
-            raise APIClientError(_error_detail(response))
+        # Never replay a CV or its bearer credential to a redirect target.
+        if response.status_code >= 300:
+            raise APIClientError(
+                "CV analysis request failed.", status_code=response.status_code
+            )
         return APIResponseValidator.validate_json_object(value=response.json())
 
 

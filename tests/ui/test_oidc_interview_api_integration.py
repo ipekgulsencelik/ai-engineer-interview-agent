@@ -139,3 +139,42 @@ def test_api_client_sends_per_request_headers_to_interview_routes_only(
             "Authorization": "Bearer ephemeral-test-token"
         }
     assert "headers" not in sent[3]  # Market endpoint not changed by this PR.
+
+
+def test_candidate_api_client_scopes_bearer_to_cv_and_evaluation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from src.ui.services import api_client
+
+    sent: list[dict[str, Any]] = []
+    monkeypatch.setattr(
+        api_client,
+        "interview_api_headers",
+        lambda: {"Authorization": "Bearer candidate-ephemeral-token"},
+    )
+
+    def fake_post(cls: object, **kwargs: Any) -> dict[str, Any]:
+        sent.append({"method": "post", **kwargs})
+        return {"ok": True}
+
+    def fake_file(cls: object, **kwargs: Any) -> dict[str, Any]:
+        sent.append({"method": "file", **kwargs})
+        return {"ok": True}
+
+    monkeypatch.setattr(HTTPClient, "post_json", classmethod(fake_post))
+    monkeypatch.setattr(HTTPClient, "post_file", classmethod(fake_file))
+    APIClient.analyze_cv.__func__(
+        APIClient, filename="candidate.pdf", content=b"%PDF-mock"
+    )
+    APIClient.evaluate_answer.__func__(
+        APIClient, question_id="q1", answer="My answer"
+    )
+    APIClient.get_next_question.__func__(
+        APIClient, query="graph systems"
+    )
+    assert len(sent) == 3
+    for call in sent:
+        assert call["headers"] == {
+            "Authorization": "Bearer candidate-ephemeral-token"
+        }
+    assert sent[0]["method"] == "file"

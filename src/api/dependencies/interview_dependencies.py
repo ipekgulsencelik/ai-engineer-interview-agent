@@ -5,6 +5,8 @@ from typing import Annotated, TypeAlias
 
 from fastapi import Depends, HTTPException, Request, status
 
+from src.api.security.candidate_identity import authenticate_candidate
+
 from src.api.app_state import get_service_container
 from src.application.graph.interview_graph import InterviewGraphRunner
 from src.application.security.interview_ownership import (
@@ -13,9 +15,6 @@ from src.application.security.interview_ownership import (
     VerifiedInterviewPrincipal,
 )
 from src.infrastructure.containers.service_container import ServiceContainer
-from src.infrastructure.security.interview_token_verifier import (
-    InterviewAuthenticationError,
-)
 
 ServiceContainerDependency: TypeAlias = Annotated[
     ServiceContainer,
@@ -73,37 +72,10 @@ def get_interview_access(
     container: ServiceContainerDependency,
 ) -> InterviewAccessContext:
     """Verify bearer before any session lookup or answer evaluation."""
-    if not container.interview_auth_enabled:
-        return InterviewAccessContext(principal=None, ownership=None)
-    values = request.headers.getlist("authorization")
-    if len(values) != 1:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required.",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    scheme, separator, token = values[0].partition(" ")
-    if (
-        not separator
-        or scheme.lower() != "bearer"
-        or not token
-        or token.strip() != token
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required.",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    try:
-        principal = container.interview_token_verifier.authenticate(token)
-    except InterviewAuthenticationError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired credential.",
-            headers={"WWW-Authenticate": "Bearer"},
-        ) from exc
+    principal = authenticate_candidate(request, container)
     return InterviewAccessContext(
-        principal=principal, ownership=container.interview_ownership
+        principal=principal,
+        ownership=container.interview_ownership if principal is not None else None,
     )
 
 

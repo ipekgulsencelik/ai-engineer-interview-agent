@@ -1,0 +1,65 @@
+# Phase 4.3 — candidate-data API identity guard (Issue #72, increment 1)
+
+**This PR is an incremental identity boundary, NOT full candidate-data
+authorization or enterprise production approval.**
+
+## Scope
+
+In authenticated mode, API requests to these route families require the same
+signed and issuer/audience/expiry-validated API bearer as interview sessions:
+`/api/v1/cv/*`, `/api/v1/evaluations/*`, and `/api/v1/retrieval/*`.
+Untrusted X-User / X-Tenant headers are never identities. Legacy local demo
+mode remains usable with auth disabled, subject to deployment restrictions.
+
+Both an ASGI middleware and a FastAPI dependency perform the authorization.
+The middleware executes **before** FastAPI's multipart/JSON parsing, temporary
+PDF creation, answer evaluation, retrieval, or dependency service resolution.
+The common `authenticate_candidate` helper is also used by owner-verified
+interview sessions so JWT semantics cannot drift between endpoints.
+
+The Streamlit backend mints a fresh short-lived first-party bearer per CV,
+standalone evaluation, or retrieval request. Multipart POST has redirects
+disabled so candidate PDFs and bearer tokens cannot be replayed to a 3xx
+location. Raw bearer tokens are not stored in browser or URL session state.
+
+## Data lifecycle
+
+The current CV route reads at most 5 MiB, validates the PDF magic signature,
+uses a private OS temporary file and deletes that file on normal return
+and exceptions. Results are returned to the signed caller; **there is no
+durable candidate CV result or per-user CV record yet**. The UI holds any
+analysis in user-isolated Streamlit state and clears it on identity change.
+Standalone evaluation/retrieval are request-scoped computations; no new
+result persistence is introduced by this PR.
+
+The early ASGI check rejects declared multipart lengths above 6 MiB, but an
+absent or inaccurate Content-Length does not enforce a complete network
+stream limit. Configure request-size, timeout and concurrency limits at
+an authenticated ingress gateway before publicly enabling uploads. Sandbox
+untrusted PDF parsing and constrain PDF page/text/CPU time for production.
+LLM processors may receive CV content; obtain data processing agreements,
+retention controls and consent/notice before real users are onboarded.
+
+## Production containment still active
+
+**PR #71's fail-closed production allowlist continues to return 404** for
+CV, standalone evaluation and retrieval APIs, even for valid bearers.
+These paths must not be added until object ownership, per-tenant isolation,
+per-user rate limiting, policy-based authorization, processor privacy,
+retention/deletion, and live IdP staging acceptance are independently
+completed. Stacked branch targets PR #71; no production deployment.
+
+## Validation
+
+```bash
+uv run ruff check .
+uv run pyright
+uv run pytest -q tests/api/test_candidate_identity_api.py
+uv run pytest -q tests/api/test_candidate_body_gate.py
+uv run pytest -q tests/ui/test_oidc_interview_api_integration.py
+uv run pytest -q
+```
+
+**Remaining blockers:** Issue #47 strict dependency audit and container scans;
+Issue #67 secure deletion/retention; Issue #72 full candidate resource
+authorization; real OIDC and backup/incident/runbook validation.
