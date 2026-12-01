@@ -1,0 +1,26 @@
+{
+  "_comment": "SYNTHETIC EXAMPLES showing the format only. They are not real job postings and must not be used as market data. Copy to job_postings.json and replace with real postings (see docs/jobintel.md).",
+  "postings": [
+    {
+      "title": "AI Engineer (synthetic example)",
+      "description": "Build RAG pipelines with LangChain and a vector database such as Pinecone. Evaluate answer quality with RAGAS. Deploy with Docker on AWS.",
+      "posted_on": "2026-11-28",
+      "source": "example",
+      "url": null
+    },
+    {
+      "title": "LLM Engineer (synthetic example)",
+      "description": "Design agentic workflows with LangGraph and tool calling. Prompt engineering and structured output. Experience with LLM evaluation and monitoring.",
+      "posted_on": "2026-11-27",
+      "source": "example",
+      "url": null
+    },
+    {
+      "title": "Machine Learning Engineer, GenAI (synthetic example)",
+      "description": "Fine-tuning open models with LoRA/QLoRA, serving with vLLM, MLOps with Kubernetes and MLflow.",
+      "posted_on": "2026-11-25",
+      "source": "example",
+      "url": null
+    }
+  ]
+}

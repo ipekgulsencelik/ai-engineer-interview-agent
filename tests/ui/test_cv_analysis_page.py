@@ -34,6 +34,17 @@ def _app() -> None:
         }
 
     APIClient.start_interview = classmethod(start)  # type: ignore[method-assign]
+    APIClient.get_market = classmethod(  # type: ignore[method-assign]
+        lambda cls: {
+            "available": True,
+            "stale": True,
+            "age_days": 9.0,
+            "posting_count": 40,
+            "categories": [
+                {"category": "evaluation", "weight": 0.675, "postings": 27, "trend": "up", "top_skills": []}
+            ],
+        }
+    )
     st.session_state.setdefault(
         "cv_analysis",
         {
@@ -63,6 +74,8 @@ def test_analysis_is_shown_and_starts_focused_interview() -> None:
     assert not at.exception
     assert any(m.value == "75%" for m in at.metric)
     assert any("LangChain / agents" in md.value for md in at.markdown)
+    assert any("Evaluation — 68% of postings ↑" in md.value for md in at.markdown)
+    assert any("9 days old" in w.value for w in at.warning)
 
     next(b for b in at.button if b.label == "Start interview with this profile").click().run()
 

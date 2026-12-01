@@ -29,7 +29,7 @@ priority = 0.50 × market + 0.35 × cv_gap + 0.15 × level_fit
 
 | Term | Value |
 |---|---|
-| `market` | the question's `market_weight` (0–1). Per-category priors in the bank until JobIntel writes live weights. |
+| `market` | share of recent job postings asking for the question's category (JobIntel, see `docs/jobintel.md`); the bank's per-category priors when JobIntel has not run. |
 | `cv_gap` | **1.0** category missing from the CV or marked weak · **0.0** covered by the CV · **0.5** no CV information |
 | `level_fit` | **1.0** same level · **0.5** adjacent · **0.0** two levels apart |
 

@@ -36,3 +36,7 @@ htmlcov/
 data/chroma/
 data/chroma_test/
 data/chroma_retrieval_test/
+# JobIntel raw input: copied job ad text can be copyrighted and can contain
+# recruiter names or e-mails. Commit only the derived aggregates
+# (question_weights.json, job_trends_history.json).
+data/market_data/job_postings.json

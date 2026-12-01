@@ -8,6 +8,11 @@ from typing import TYPE_CHECKING
 from src.application.ports.llm_client import LLMClient
 from src.config.settings import settings
 from src.infrastructure.config.app_paths import DEFAULT_QUESTION_BANK_PATH
+from src.infrastructure.market.market_data_store import DEFAULT_MARKET_DIR, MarketDataStore
+from src.infrastructure.market.market_weights_provider import (
+    MarketWeightedQuestionRepository,
+    MarketWeightsProvider,
+)
 
 if TYPE_CHECKING:
     from src.application.ports.embedding_provider import EmbeddingProvider
@@ -61,6 +66,7 @@ class ServiceContainer:
         embedding_provider: EmbeddingProvider | None = None,
         chroma_persist_directory: str | None = None,
         use_semantic_retrieval: bool = True,
+        market_data_directory: Path | str = DEFAULT_MARKET_DIR,
     ) -> None:
         if llm_client_factory is None and settings.GROQ_API_KEY.strip():
             llm_client_factory = _groq_client_factory
@@ -69,6 +75,11 @@ class ServiceContainer:
         self._embedding_provider = embedding_provider
         self._chroma_persist_directory = chroma_persist_directory
         self._use_semantic_retrieval = use_semantic_retrieval
+        self._market_data_directory = Path(market_data_directory)
+
+    @cached_property
+    def market_weights(self) -> MarketWeightsProvider:
+        return MarketWeightsProvider(MarketDataStore(self._market_data_directory))
 
     @property
     def has_llm(self) -> bool:
@@ -102,6 +113,7 @@ class ServiceContainer:
 
         return CVContainer(
             llm_client=self.llm_client if self.has_llm else None,
+            market_ranking=self.market_weights.ranked_categories,
         )
 
     @cached_property
@@ -127,8 +139,11 @@ class ServiceContainer:
                 ]
 
         return InterviewSessionService(
-            question_repository=JsonQuestionRepositoryBuilder.build_default(
-                file_path=self._question_bank_path,
+            question_repository=MarketWeightedQuestionRepository(
+                base=JsonQuestionRepositoryBuilder.build_default(
+                    file_path=self._question_bank_path,
+                ),
+                weights=self.market_weights,
             ),
             scoring_engine=QuestionPriorityScorer(),
             evaluator=self.evaluation.evaluator,

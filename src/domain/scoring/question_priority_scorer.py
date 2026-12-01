@@ -2,8 +2,9 @@
 
     final = market_weight x 0.50 + cv_gap x 0.35 + level_fit x 0.15
 
-- market_weight: the question's market relevance in [0, 1] (bank priors
-  until JobIntel writes question_weights.json).
+- market_weight: the question's market relevance in [0, 1]: the share of
+  recent job postings asking for its category (JobIntel), or the bank's
+  per-category prior when there is no question_weights.json.
 - cv_gap: 1.0 when the question's category is missing from (or weak in) the
   candidate's CV, 0.0 when the CV covers it, 0.5 when there is no CV signal.
 - level_fit: 1.0 same level, 0.5 adjacent level, 0.0 two levels apart.
