@@ -51,9 +51,6 @@ Generate the diagram from the code with
   (bounded to 1000, oldest evicted), as the tests do.
 - **Data.** The database holds candidate answers, which are personal data, and
   every graph step is a checkpoint (about 170 KB per 4-answer interview).
-  Retention/deletion arrives with user accounts; until then, delete the file
-  to erase all interviews.
-- **Access.** There are no accounts yet: the interview id (128 random bits) is
-  the only key. Anyone with an interview link can read and continue that
-  interview, so do not share it. User accounts will bind interviews to their
-  owner.
+  Deleting an account erases its interviews (`DELETE /api/v1/auth/me`).
+- **Access.** Interviews belong to the account that started them; other users
+  get 404 for them. See `docs/accounts.md`.

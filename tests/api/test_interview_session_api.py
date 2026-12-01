@@ -8,7 +8,7 @@ import pytest
 
 pytest.importorskip("fastapi")
 
-from fastapi.testclient import TestClient  # noqa: E402
+from tests.helpers.api_client import AuthedTestClient as TestClient  # noqa: E402
 
 from src.api.app import create_app  # noqa: E402
 from src.application.models.llm_response import LLMResponse  # noqa: E402
@@ -40,7 +40,7 @@ def client_for(**container_kwargs) -> TestClient:
     # change the question order these tests expect.
     container_kwargs.setdefault("market_data_directory", "/nonexistent-market-data")
     container_kwargs.setdefault("interview_db_path", None)  # in-memory interviews
-    app = create_app(container_factory=lambda: ServiceContainer(**container_kwargs))
+    app = create_app(container_factory=lambda: ServiceContainer(**{'app_db_path': None, **container_kwargs}))
     return TestClient(app)
 
 

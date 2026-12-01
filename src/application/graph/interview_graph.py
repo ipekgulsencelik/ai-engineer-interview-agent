@@ -189,6 +189,12 @@ class InterviewGraphRunner:
         self._touch(session_id)
         return self._step(session_id, with_result=True)
 
+    def delete(self, session_id: str) -> None:
+        """Erase an interview's checkpoints (all answers) for good."""
+        self._checkpointer.delete_thread(session_id)
+        with self._lock:
+            self._threads.pop(session_id, None)
+
     def session(self, session_id: str) -> InterviewSession:
         return session_from_dict(self._snapshot(session_id).values["session"])
 

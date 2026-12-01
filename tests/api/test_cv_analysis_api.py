@@ -11,7 +11,7 @@ import pytest
 pytest.importorskip("fastapi")
 pytest.importorskip("pdfplumber")
 
-from fastapi.testclient import TestClient  # noqa: E402
+from tests.helpers.api_client import AuthedTestClient as TestClient  # noqa: E402
 
 from src.api.app import create_app  # noqa: E402
 from src.api.storage import cv_upload_file_storage  # noqa: E402
@@ -46,7 +46,7 @@ def client(**kwargs) -> TestClient:
     kwargs.setdefault("use_semantic_retrieval", False)
     kwargs.setdefault("market_data_directory", "/nonexistent-market-data")
     kwargs.setdefault("interview_db_path", None)
-    return TestClient(create_app(container_factory=lambda: ServiceContainer(**kwargs)))
+    return TestClient(create_app(container_factory=lambda: ServiceContainer(**{'app_db_path': None, **kwargs})))
 
 
 def upload(c: TestClient, content: bytes, name: str = "cv.pdf"):

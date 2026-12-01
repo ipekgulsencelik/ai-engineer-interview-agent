@@ -9,7 +9,7 @@ import pytest
 
 pytest.importorskip("fastapi")
 
-from fastapi.testclient import TestClient  # noqa: E402
+from tests.helpers.api_client import AuthedTestClient as TestClient  # noqa: E402
 
 from src.api.app import create_app  # noqa: E402
 from src.application.services.market_analysis_service import (  # noqa: E402
@@ -36,6 +36,7 @@ def client(market_dir: Path) -> TestClient:
                 use_semantic_retrieval=False,
                 market_data_directory=market_dir,
                 interview_db_path=None,
+                app_db_path=None,
             )
         )
     )

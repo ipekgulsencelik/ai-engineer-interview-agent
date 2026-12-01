@@ -9,7 +9,7 @@ import pytest
 pytest.importorskip("fastapi")
 pytest.importorskip("langgraph.checkpoint.sqlite")
 
-from fastapi.testclient import TestClient  # noqa: E402
+from tests.helpers.api_client import AuthedTestClient as TestClient  # noqa: E402
 
 from src.api.app import create_app  # noqa: E402
 from src.infrastructure.containers.service_container import (  # noqa: E402
@@ -27,6 +27,7 @@ def app_on(db: Path) -> TestClient:
                 use_semantic_retrieval=False,
                 market_data_directory="/nonexistent-market-data",
                 interview_db_path=db,
+                app_db_path=db.with_name('app.sqlite'),
             )
         )
     )
@@ -36,11 +37,13 @@ def test_interview_survives_a_restart(tmp_path: Path) -> None:
     db = tmp_path / "interviews.sqlite"
 
     with app_on(db) as first:
+        first.sign_up("restart-user")
         started = first.post(BASE, json={"starting_level": "MID", "max_questions": 3}).json()
         session_id = started["session_id"]
         first.post(f"{BASE}/{session_id}/answers", json={"answer": "first answer"})
 
     with app_on(db) as restarted:
+        restarted.sign_in("restart-user")  # accounts persist across the restart too
         summary = restarted.get(f"{BASE}/{session_id}").json()
         assert summary["progress"]["answered"] == 1
         assert summary["turns"][0]["answer"] == "first answer"

@@ -8,7 +8,13 @@ from typing import TYPE_CHECKING, Any
 from src.application.ports.llm_client import LLMClient
 from src.config.settings import settings
 from src.infrastructure.config.app_paths import DEFAULT_QUESTION_BANK_PATH
+from src.application.auth.auth_service import AuthService
 from src.infrastructure.market.market_data_store import DEFAULT_MARKET_DIR, MarketDataStore
+from src.infrastructure.persistence.app_database import (
+    AppDatabase,
+    InterviewOwnership,
+    SqliteAuthRepository,
+)
 from src.infrastructure.market.market_weights_provider import (
     MarketWeightedQuestionRepository,
     MarketWeightsProvider,
@@ -72,6 +78,7 @@ class ServiceContainer:
         use_semantic_retrieval: bool = True,
         market_data_directory: Path | str = DEFAULT_MARKET_DIR,
         interview_db_path: Path | str | None = _FROM_SETTINGS,
+        app_db_path: Path | str | None = _FROM_SETTINGS,
     ) -> None:
         if llm_client_factory is None and settings.GROQ_API_KEY.strip():
             llm_client_factory = _groq_client_factory
@@ -85,6 +92,19 @@ class ServiceContainer:
         self._interview_db_path = (
             settings.INTERVIEW_DB_PATH if interview_db_path is _FROM_SETTINGS else interview_db_path
         )
+        self._app_db_path = settings.APP_DB_PATH if app_db_path is _FROM_SETTINGS else app_db_path
+
+    @cached_property
+    def app_database(self) -> AppDatabase:
+        return AppDatabase(self._app_db_path)
+
+    @cached_property
+    def auth_service(self) -> AuthService:
+        return AuthService(SqliteAuthRepository(self.app_database))
+
+    @cached_property
+    def interview_ownership(self) -> InterviewOwnership:
+        return InterviewOwnership(self.app_database)
 
     @cached_property
     def market_weights(self) -> MarketWeightsProvider:

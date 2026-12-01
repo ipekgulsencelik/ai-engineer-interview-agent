@@ -228,6 +228,10 @@ class Settings(BaseSettings):
     # Empty string = in-memory only (interviews lost on restart).
     INTERVIEW_DB_PATH: str = "data/app/interviews.sqlite"
 
+    # SQLite file with user accounts, login tokens (hashed) and interview
+    # ownership. Empty string = in-memory (tests).
+    APP_DB_PATH: str = "data/app/app.sqlite"
+
     # ---------------------------------------------------------
     # CHROMA COLLECTION NAME
     # ---------------------------------------------------------

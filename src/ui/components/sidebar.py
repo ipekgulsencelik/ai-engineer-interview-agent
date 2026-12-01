@@ -2,6 +2,10 @@ from __future__ import annotations
 
 import streamlit as st
 
+from src.ui.auth_state import current_user, sign_out
+from src.ui.exceptions.api_client_error import APIClientError
+from src.ui.services.api_client import APIClient
+
 from src.ui.constants.navigation import (
     NAVIGATION_LABEL,
     NAVIGATION_OPTIONS,
@@ -36,8 +40,38 @@ class Sidebar:
             SIDEBAR_TITLE,
         )
 
-        return sidebar.radio(
+        page = sidebar.radio(
             NAVIGATION_LABEL,
             NAVIGATION_OPTIONS,
             key=NAVIGATION_STATE_KEY,
         )
+        Sidebar._render_account(sidebar)
+        return page
+
+    @staticmethod
+    def _render_account(sidebar) -> None:
+        user = current_user()
+        if user is None:
+            return
+        sidebar.divider()
+        sidebar.caption(f"Signed in as **{user['username']}**")
+        if sidebar.button("Sign out"):
+            try:
+                APIClient.logout()
+            except APIClientError:
+                pass  # already invalid server-side; forget it locally anyway
+            sign_out()
+            st.query_params.clear()
+            st.rerun()
+        with sidebar.expander("Delete account"):
+            st.caption("Deletes your account and all your interviews and answers. This cannot be undone.")
+            confirm = st.text_input("Type your username to confirm", key="delete_confirm")
+            if st.button("Delete my account and data", type="primary", disabled=confirm != user["username"]):
+                try:
+                    APIClient.delete_account()
+                except APIClientError as exc:
+                    st.error(str(exc))
+                    return
+                sign_out()
+                st.query_params.clear()
+                st.rerun()

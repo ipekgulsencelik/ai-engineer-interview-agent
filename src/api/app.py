@@ -10,6 +10,9 @@ from src.application.observability.http_server_telemetry import (
     HTTPServerTelemetryPort,
 )
 
+from src.api.routes.auth_routes import (
+    router as auth_router,
+)
 from src.api.routes.cv_routes import (
     router as cv_router,
 )
@@ -111,6 +114,10 @@ def create_app(
     )
     app.include_router(
         market_router,
+        prefix="/api/v1",
+    )
+    app.include_router(
+        auth_router,
         prefix="/api/v1",
     )
 

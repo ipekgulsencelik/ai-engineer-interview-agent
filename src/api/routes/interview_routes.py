@@ -2,13 +2,16 @@ from __future__ import annotations
 
 import secrets
 from collections import defaultdict
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, status
 
 from src.api.dependencies.interview_dependencies import (
     InterviewGraphDependency,
+    InterviewOwnershipDependency,
     MarketSourceDependency,
 )
+from src.api.dependencies.auth_dependencies import CurrentUser
 from src.api.schemas.interview.session_schemas import (
     CategoryScore,
     EvaluationView,
@@ -30,7 +33,9 @@ from src.application.services.interview_session_service import (
     InterviewSession,
     InterviewSessionError,
 )
+from src.application.auth.auth_service import User
 from src.domain.entities.question import Question
+from src.infrastructure.persistence.app_database import InterviewOwnership
 from src.domain.results.evaluation_result import EvaluationResult
 
 router = APIRouter(
@@ -48,9 +53,12 @@ def start_interview(
     request: StartInterviewRequest,
     graph: InterviewGraphDependency,
     market_source: MarketSourceDependency,
+    user: CurrentUser,
+    owners: InterviewOwnershipDependency,
 ) -> StartInterviewResponse:
     """Start an adaptive interview (a LangGraph thread) and return its first question."""
     session_id = secrets.token_urlsafe(16)
+    owners.assign(session_id=session_id, user_id=user.id, at=datetime.now(UTC))
     try:
         step = graph.start(
             session_id=session_id,
@@ -83,8 +91,11 @@ def submit_answer(
     request: SubmitAnswerRequest,
     graph: InterviewGraphDependency,
     market_source: MarketSourceDependency,
+    user: CurrentUser,
+    owners: InterviewOwnershipDependency,
 ) -> SubmitAnswerResponse:
     """Resume the interview graph with the answer; return the grade and next question."""
+    _require_owner(owners, session_id, user)
     try:
         step = graph.answer(session_id, request.answer)
     except InterviewNotFoundError as exc:
@@ -117,8 +128,11 @@ def get_interview(
     session_id: str,
     graph: InterviewGraphDependency,
     market_source: MarketSourceDependency,
+    user: CurrentUser,
+    owners: InterviewOwnershipDependency,
 ) -> InterviewSummaryResponse:
     """Return progress, per-category scores and the answered turns."""
+    _require_owner(owners, session_id, user)
     try:
         session = graph.session(session_id)
     except InterviewNotFoundError as exc:
@@ -160,6 +174,12 @@ def get_interview(
             for turn in session.turns
         ],
     )
+
+
+def _require_owner(owners: InterviewOwnership, session_id: str, user: User) -> None:
+    # 404, not 403: other users' interview ids must not be confirmable.
+    if owners.owner_of(session_id) != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Interview session not found.")
 
 
 def _progress(session: InterviewSession) -> InterviewProgress:

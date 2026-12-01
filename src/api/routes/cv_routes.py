@@ -6,6 +6,7 @@ from fastapi.concurrency import run_in_threadpool
 from src.api.dependencies.cv_dependencies import (
     get_cv_analysis_orchestration_service,
 )
+from src.api.dependencies.auth_dependencies import CurrentUser
 from src.api.mappers.cv_analysis_response_mapper import (
     CVAnalysisResponseMapper,
 )
@@ -32,12 +33,15 @@ router = APIRouter(
     summary="Analyze candidate CV",
 )
 async def analyze_cv(
+    user: CurrentUser,
     file: UploadFile = File(...),
     service: CVAnalysisOrchestrationService = Depends(
         get_cv_analysis_orchestration_service,
     ),
 ) -> CVAnalysisResponse:
     """
+    Requires sign-in (protects the LLM quota and the uploaded personal data).
+
     Extract a candidate profile from a PDF CV and compare it with the
     interview categories. The uploaded file is deleted after analysis.
     """
