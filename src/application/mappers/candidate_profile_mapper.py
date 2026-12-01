@@ -5,8 +5,9 @@ from typing import Any
 from src.application.extractors.candidate_profile_payload_extractor import (
     CandidateProfilePayloadExtractor,
 )
-from src.domain.enums.level import (
-    Level,
+from src.domain.policies.experience_level_policy import (
+    level_for_years,
+    parse_level,
 )
 from src.domain.value_objects.candidate_profile import (
     CandidateProfile,
@@ -29,12 +30,19 @@ class CandidateProfileMapper:
         *,
         payload: dict[str, Any],
     ) -> CandidateProfile:
+        years = CandidateProfilePayloadExtractor.get_years_of_experience(
+            payload=payload,
+        )
+        # Models sometimes omit or misspell the level; fall back to the
+        # experience-based rule instead of rejecting the whole profile.
+        level = parse_level(
+            CandidateProfilePayloadExtractor.get_detected_level(
+                payload=payload,
+            )
+        ) or level_for_years(years)
+
         return CandidateProfile(
-            detected_level=Level(
-                CandidateProfilePayloadExtractor.get_detected_level(
-                    payload=payload,
-                )
-            ),
+            detected_level=level,
             skills=CandidateProfilePayloadExtractor.get_skills(
                 payload=payload,
             ),
@@ -48,11 +56,7 @@ class CandidateProfileMapper:
                     payload=payload,
                 )
             ),
-            years_of_experience=(
-                CandidateProfilePayloadExtractor.get_years_of_experience(
-                    payload=payload,
-                )
-            ),
+            years_of_experience=years,
             summary=CandidateProfilePayloadExtractor.get_summary(
                 payload=payload,
             ),

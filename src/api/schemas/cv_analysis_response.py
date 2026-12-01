@@ -9,7 +9,6 @@ from src.api.schemas.evaluation.enums import (
 )
 from src.api.schemas.evaluation.primitives import (
     NonEmptyString,
-    PositiveFloat,
     Score,
 )
 
@@ -21,7 +20,7 @@ class CVAnalysisResponse(BaseModel):
 
     detected_level: QuestionLevel
 
-    years_of_experience: PositiveFloat
+    years_of_experience: float = Field(ge=0.0)
 
     skills: list[NonEmptyString] = Field(
         default_factory=list,
@@ -45,6 +44,10 @@ class CVAnalysisResponse(BaseModel):
         NonEmptyString
     ] = Field(
         default_factory=list,
+    )
+    category_evidence: dict[str, list[str]] = Field(
+        default_factory=dict,
+        description="Matched category -> CV skills that evidence it.",
     )
 
     model_config = ConfigDict(

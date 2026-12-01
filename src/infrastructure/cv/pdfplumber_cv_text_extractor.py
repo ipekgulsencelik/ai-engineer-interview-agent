@@ -12,6 +12,9 @@ from src.infrastructure.validators.cv_file_validator import (
 )
 
 
+MAX_CV_PAGES = 10
+
+
 class PdfPlumberCVTextExtractor(
     CVTextExtractor,
 ):
@@ -31,7 +34,8 @@ class PdfPlumberCVTextExtractor(
         extracted_pages: list[str] = []
 
         with pdfplumber.open(path) as pdf:
-            for page in pdf.pages:
+            # A CV is a few pages; bound the work on unexpected large files.
+            for page in pdf.pages[:MAX_CV_PAGES]:
                 text = page.extract_text()
 
                 if text and text.strip():

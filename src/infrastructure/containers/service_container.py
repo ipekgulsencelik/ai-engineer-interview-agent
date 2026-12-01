@@ -101,7 +101,7 @@ class ServiceContainer:
         from src.infrastructure.containers.cv_container import CVContainer
 
         return CVContainer(
-            llm_client=self.llm_client,
+            llm_client=self.llm_client if self.has_llm else None,
         )
 
     @cached_property

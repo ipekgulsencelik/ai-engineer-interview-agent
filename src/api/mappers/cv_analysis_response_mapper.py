@@ -40,6 +40,10 @@ class CVAnalysisResponseMapper:
             recommended_focus_areas=list(
                 gap_analysis.recommended_focus_areas,
             ),
+            category_evidence={
+                category: list(skills)
+                for category, skills in gap_analysis.evidence
+            },
         )
 
     @staticmethod

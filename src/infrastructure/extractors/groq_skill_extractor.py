@@ -62,6 +62,8 @@ class GroqSkillExtractor(
 
         request = LLMRequestFactory.create(
             prompt=prompt,
+            system_prompt=getattr(self._prompt_builder, "SYSTEM_PROMPT", None),
+            temperature=0.0,
         )
 
         response = self._llm_client.generate(
