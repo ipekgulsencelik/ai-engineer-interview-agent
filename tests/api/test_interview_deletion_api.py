@@ -49,7 +49,16 @@ def test_only_owner_can_erase_real_checkpoint_history(tmp_path: Path) -> None:
             json={"answer": "must be denied"},
         ).status_code == 404
     with sqlite3.connect(tmp_path / "interviews.sqlite") as conn:
+        tables = {
+            row[0] for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+        assert "checkpoints" in tables
+        # Saver versions differ: only inspect payload tables that exist.
         for table in ("checkpoints", "checkpoint_blobs", "checkpoint_writes"):
+            if table not in tables:
+                continue
             count = conn.execute(
                 f"SELECT COUNT(*) FROM {table} WHERE thread_id=?", (session_id,)
             ).fetchone()[0]
