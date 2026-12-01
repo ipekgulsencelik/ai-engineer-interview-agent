@@ -86,7 +86,10 @@ class SQLiteInterviewOwnershipRepository:
     def is_owner(
         self, *, session_id: str, principal: VerifiedInterviewPrincipal
     ) -> bool:
-        _validate_session_id(session_id)
+        try:
+            _validate_session_id(session_id)
+        except InterviewOwnershipError:
+            return False  # Malformed, missing and unowned ids all map to 404.
         if not isinstance(principal, VerifiedInterviewPrincipal):
             raise InterviewOwnershipError("invalid principal")
         try:
