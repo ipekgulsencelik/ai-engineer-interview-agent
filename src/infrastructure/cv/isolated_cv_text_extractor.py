@@ -9,13 +9,13 @@ from __future__ import annotations
 import json
 import math
 import os
-from pathlib import Path
 import selectors
 import signal
 import subprocess
 import sys
 import threading
 import time
+from pathlib import Path
 
 from src.infrastructure.cv.pdfplumber_cv_text_extractor import (
     CVResourceLimitError,
