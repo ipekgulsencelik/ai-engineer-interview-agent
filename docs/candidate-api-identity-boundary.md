@@ -63,3 +63,11 @@ uv run pytest -q
 **Remaining blockers:** Issue #47 strict dependency audit and container scans;
 Issue #67 secure deletion/retention; Issue #72 full candidate resource
 authorization; real OIDC and backup/incident/runbook validation.
+
+## Stacked PR validation
+
+This branch depends on PR #71's production containment behavior. The PR may
+temporarily target `main` for the repository's existing required GitHub
+Actions CI, which is configured for `pull_request` events against `main`
+and `develop` only. This does not authorize merging the parent security
+boundary or expanding the production allowlist.

@@ -126,3 +126,20 @@ def test_duplicate_authorization_headers_are_rejected(tmp_path: Path) -> None:
 def test_missing_upload_is_rejected_only_after_valid_auth(tmp_path: Path) -> None:
     with secure_client(tmp_path) as client:
         assert client.post(CV, headers=auth()).status_code == 422
+
+
+def test_declared_oversized_upload_is_rejected_before_multipart_parse(
+    tmp_path: Path,
+) -> None:
+    from src.api.security.candidate_body_gate import MAX_CV_MULTIPART_HTTP_BYTES
+
+    with secure_client(tmp_path) as client:
+        response = client.post(
+            CV,
+            headers={
+                **auth(),
+                "Content-Length": str(MAX_CV_MULTIPART_HTTP_BYTES + 1),
+            },
+            content=b"%PDF-",
+        )
+        assert response.status_code == 413, response.text

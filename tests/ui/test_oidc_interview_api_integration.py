@@ -181,3 +181,36 @@ def test_candidate_api_client_scopes_bearer_to_cv_and_evaluation(
             "Authorization": "Bearer candidate-ephemeral-token"
         }
     assert sent[0]["method"] == "file"
+
+
+def test_authenticated_cv_upload_never_follows_redirect(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from src.ui.exceptions.api_client_error import APIClientError
+
+    observed: list[dict[str, Any]] = []
+
+    class Redirect:
+        status_code = 307
+
+    def fake_post(url: str, **kwargs: Any) -> Redirect:
+        observed.append({"url": url, **kwargs})
+        return Redirect()
+
+    monkeypatch.setattr(HTTPClient._session, "post", fake_post)
+    with pytest.raises(APIClientError) as exc:
+        HTTPClient.post_file(
+            url="https://api.example.test/api/v1/cv/analyze",
+            field="file",
+            filename="candidate.pdf",
+            content=b"%PDF-synthetic",
+            content_type="application/pdf",
+            timeout=15,
+            headers={"Authorization": "Bearer short-lived-api-token"},
+        )
+    assert exc.value.status_code == 307
+    assert len(observed) == 1
+    assert observed[0]["allow_redirects"] is False
+    assert observed[0]["headers"]["Authorization"] == (
+        "Bearer short-lived-api-token"
+    )
