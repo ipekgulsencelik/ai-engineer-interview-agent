@@ -219,3 +219,40 @@ def test_production_requires_auth_even_when_disabled_locally(monkeypatch) -> Non
         ServiceContainer(interview_auth_enabled=False)
     with pytest.raises(RuntimeError, match="at least 32 bytes"):
         ServiceContainer(interview_auth_enabled=True, interview_auth_key="short")
+
+
+
+@pytest.mark.parametrize(
+    ("tenant", "subject"),
+    [("tenant-a", "josé"), ("müşteri-1", "alice"), ("müşteri-1", "Søren")],
+)
+def test_unicode_identity_stays_authorized_after_owner_binding(
+    tmp_path: Path, tenant: str, subject: str
+) -> None:
+    with app_on(tmp_path) as client:
+        headers = auth(tenant=tenant, subject=subject)
+        started = client.post(
+            BASE, headers=headers, json={"max_questions": 2}
+        )
+        assert started.status_code == 201, started.text
+        session_id = started.json()["session_id"]
+        result = client.get(f"{BASE}/{session_id}", headers=headers)
+        assert result.status_code == 200, result.text
+        assert client.post(
+            f"{BASE}/{session_id}/answers",
+            json={"answer": "a valid answer"},
+            headers=headers,
+        ).status_code == 200
+        assert client.get(
+            f"{BASE}/{session_id}",
+            headers=auth(tenant=tenant, subject="other-user"),
+        ).status_code == 404
+
+
+def test_malformed_session_id_is_non_enumerating_not_server_error(
+    tmp_path: Path,
+) -> None:
+    with app_on(tmp_path) as client:
+        assert client.get(
+            f"{BASE}/invalid%20session", headers=auth()
+        ).status_code == 404
