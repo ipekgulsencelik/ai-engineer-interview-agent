@@ -14,6 +14,7 @@ from src.ui.constants.api_timeouts import (
     EVALUATION_TIMEOUT_SECONDS,
     NEXT_QUESTION_TIMEOUT_SECONDS,
 )
+from src.ui.security.streamlit_interview_auth import interview_api_headers
 from src.ui.services.http_client import (
     HTTPClient,
 )
@@ -79,6 +80,7 @@ class APIClient:
                 "max_questions": max_questions,
             },
             timeout=NEXT_QUESTION_TIMEOUT_SECONDS,
+            headers=interview_api_headers(),
         )
 
     @classmethod
@@ -92,6 +94,7 @@ class APIClient:
             url=f"{BASE_API_URL}{INTERVIEW_SESSIONS_ROUTE}/{session_id}/answers",
             payload={"answer": answer},
             timeout=EVALUATION_TIMEOUT_SECONDS,
+            headers=interview_api_headers(),
         )
 
     @classmethod
@@ -103,6 +106,7 @@ class APIClient:
         return HTTPClient.get_json(
             url=f"{BASE_API_URL}{INTERVIEW_SESSIONS_ROUTE}/{session_id}",
             timeout=NEXT_QUESTION_TIMEOUT_SECONDS,
+            headers=interview_api_headers(),
         )
 
     @classmethod
