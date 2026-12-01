@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
 from functools import cached_property
-import sys
 from typing import Literal
 
 from src.application.parsers.candidate_profile_response_parser import (
