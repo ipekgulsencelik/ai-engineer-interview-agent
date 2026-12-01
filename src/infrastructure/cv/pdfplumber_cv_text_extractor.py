@@ -13,6 +13,8 @@ from src.infrastructure.validators.cv_file_validator import (
 
 
 MAX_CV_PAGES = 10
+MAX_CV_EXTRACTED_CHARS = 120_000
+MAX_CV_PAGE_AREA = 4_000_000  # square PDF points; no giant page surfaces
 
 
 class PdfPlumberCVTextExtractor(
@@ -34,14 +36,28 @@ class PdfPlumberCVTextExtractor(
         extracted_pages: list[str] = []
 
         with pdfplumber.open(path) as pdf:
-            # A CV is a few pages; bound the work on unexpected large files.
-            for page in pdf.pages[:MAX_CV_PAGES]:
-                text = page.extract_text()
+            if len(pdf.pages) > MAX_CV_PAGES:
+                raise ValueError("CV has too many pages.")
 
+            remaining_chars = MAX_CV_EXTRACTED_CHARS
+            for page in pdf.pages:
+                if (
+                    page.width <= 0
+                    or page.height <= 0
+                    or page.width * page.height > MAX_CV_PAGE_AREA
+                ):
+                    raise ValueError("CV contains an oversized PDF page.")
+                # pdfminer materializes glyphs before extract_text(). Refuse
+                # excessive glyph counts rather than generating huge prompts.
+                if len(page.chars) > remaining_chars:
+                    raise ValueError("CV extracted text is too long.")
+                text = page.extract_text()
                 if text and text.strip():
-                    extracted_pages.append(
-                        text.strip()
-                    )
+                    clean = text.strip()
+                    if len(clean) > remaining_chars:
+                        raise ValueError("CV extracted text is too long.")
+                    remaining_chars -= len(clean)
+                    extracted_pages.append(clean)
 
         extracted_text = "\n\n".join(
             extracted_pages,

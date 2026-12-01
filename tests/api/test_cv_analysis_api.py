@@ -135,3 +135,34 @@ def test_uploaded_cv_is_deleted_after_analysis() -> None:
     after = set(Path(tempfile.gettempdir()).glob("cv-*.pdf"))
 
     assert after <= before
+
+
+def test_pdf_with_more_than_ten_pages_is_rejected_not_silently_truncated() -> None:
+    with client() as c:
+        response = upload(c, text_pdf(["Candidate with RAG skills"], pages=11))
+    assert response.status_code == 400
+    assert "too many pages" in response.json()["detail"].lower()
+
+
+def test_oversized_pdf_text_is_refused_before_skill_extraction(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from src.infrastructure.cv import pdfplumber_cv_text_extractor
+
+    monkeypatch.setattr(pdfplumber_cv_text_extractor, "MAX_CV_EXTRACTED_CHARS", 20)
+    with client() as c:
+        response = upload(c, text_pdf(["Technical CV with LangChain and Docker"]))
+    assert response.status_code == 400
+    assert "too long" in response.json()["detail"].lower()
+
+
+def test_oversized_pdf_page_geometry_is_rejected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from src.infrastructure.cv import pdfplumber_cv_text_extractor
+
+    monkeypatch.setattr(pdfplumber_cv_text_extractor, "MAX_CV_PAGE_AREA", 1000)
+    with client() as c:
+        response = upload(c, text_pdf(["Candidate engineer"]))
+    assert response.status_code == 400
+    assert "oversized pdf page" in response.json()["detail"].lower()
