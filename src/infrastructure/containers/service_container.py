@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from src.application.services.cv_analysis_orchestration_service import (
         CVAnalysisOrchestrationService,
     )
+    from src.application.graph.interview_graph import InterviewGraphRunner
     from src.application.services.interview_session_service import (
         InterviewSessionService,
     )
@@ -149,6 +150,13 @@ class ServiceContainer:
             evaluator=self.evaluation.evaluator,
             retriever=retriever,
         )
+
+    @cached_property
+    def interview_graph(self) -> InterviewGraphRunner:
+        """Interviews run on the LangGraph state machine (one thread each)."""
+        from src.application.graph.interview_graph import InterviewGraphRunner
+
+        return InterviewGraphRunner(self.interview_session_service)
 
     @property
     def answer_evaluation_service(self) -> AnswerEvaluationService:

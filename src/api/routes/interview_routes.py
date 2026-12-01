@@ -1,12 +1,12 @@
 from __future__ import annotations
 
+import secrets
 from collections import defaultdict
 
 from fastapi import APIRouter, HTTPException, status
 
 from src.api.dependencies.interview_dependencies import (
-    InterviewSessionServiceDependency,
-    InterviewSessionStoreDependency,
+    InterviewGraphDependency,
     MarketSourceDependency,
 )
 from src.api.schemas.interview.session_schemas import (
@@ -22,8 +22,9 @@ from src.api.schemas.interview.session_schemas import (
     SubmitAnswerResponse,
     TurnView,
 )
-from src.api.storage.interview_session_store import (
-    InterviewSessionNotFoundError,
+from src.application.graph.interview_graph import (
+    InterviewGraphRunner,
+    InterviewNotFoundError,
 )
 from src.application.services.interview_session_service import (
     InterviewSession,
@@ -45,26 +46,31 @@ router = APIRouter(
 )
 def start_interview(
     request: StartInterviewRequest,
-    service: InterviewSessionServiceDependency,
-    store: InterviewSessionStoreDependency,
+    graph: InterviewGraphDependency,
     market_source: MarketSourceDependency,
 ) -> StartInterviewResponse:
-    """Start an adaptive interview and return its first question."""
+    """Start an adaptive interview (a LangGraph thread) and return its first question."""
+    session_id = secrets.token_urlsafe(16)
     try:
-        session = service.start_session(
+        step = graph.start(
+            session_id=session_id,
             starting_level=request.starting_level.value,
             cv_skills=request.cv_skills,
             focus_categories=request.focus_categories,
             max_questions=request.max_questions,
         )
+    except InterviewSessionError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(422, f"Invalid interview settings: {exc}") from exc
-    session, question = _next_question_or_409(service, session)
-    session_id = store.create(session)
+    assert step.next_question is not None
     return StartInterviewResponse(
         session_id=session_id,
-        progress=_progress(session),
-        question=_question_view(question, selection=_selection(service, session, question, market_source)),
+        progress=_progress(step.session),
+        question=_question_view(
+            step.next_question,
+            selection=_selection(graph, step.session, step.next_question, market_source),
+        ),
     )
 
 
@@ -75,34 +81,29 @@ def start_interview(
 def submit_answer(
     session_id: str,
     request: SubmitAnswerRequest,
-    service: InterviewSessionServiceDependency,
-    store: InterviewSessionStoreDependency,
+    graph: InterviewGraphDependency,
     market_source: MarketSourceDependency,
 ) -> SubmitAnswerResponse:
-    """Grade the answer to the pending question and return the next one."""
-    session = _load(store, session_id)
+    """Resume the interview graph with the answer; return the grade and next question."""
     try:
-        outcome = service.submit_answer(session, answer=request.answer)
+        step = graph.answer(session_id, request.answer)
+    except InterviewNotFoundError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Interview session not found.") from exc
     except InterviewSessionError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
 
-    session = outcome.session
-    next_question = None
-    if not session.is_finished:
-        session, next_question = _next_question_or_409(service, session)
-    store.save(session_id, session)
-
+    assert step.evaluation is not None
     return SubmitAnswerResponse(
-        evaluation=_evaluation_view(outcome.turn.evaluation),
-        level_before=str(outcome.turn.level_before),
-        level_after=str(outcome.turn.level_after),
-        progress=_progress(session),
+        evaluation=_evaluation_view(step.evaluation),
+        level_before=step.level_before or str(step.session.current_level),
+        level_after=step.level_after or str(step.session.current_level),
+        progress=_progress(step.session),
         next_question=(
             _question_view(
-                next_question,
-                selection=_selection(service, session, next_question, market_source),
+                step.next_question,
+                selection=_selection(graph, step.session, step.next_question, market_source),
             )
-            if next_question
+            if step.next_question
             else None
         ),
     )
@@ -114,10 +115,13 @@ def submit_answer(
 )
 def get_interview(
     session_id: str,
-    store: InterviewSessionStoreDependency,
+    graph: InterviewGraphDependency,
 ) -> InterviewSummaryResponse:
     """Return progress, per-category scores and the answered turns."""
-    session = _load(store, session_id)
+    try:
+        session = graph.session(session_id)
+    except InterviewNotFoundError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Interview session not found.") from exc
 
     by_category: dict[str, list[float]] = defaultdict(list)
     for turn in session.turns:
@@ -151,20 +155,6 @@ def get_interview(
     )
 
 
-def _load(store, session_id: str) -> InterviewSession:
-    try:
-        return store.get(session_id)
-    except InterviewSessionNotFoundError as exc:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Interview session not found.") from exc
-
-
-def _next_question_or_409(service, session: InterviewSession) -> tuple[InterviewSession, Question]:
-    try:
-        return service.next_question(session)
-    except InterviewSessionError as exc:
-        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
-
-
 def _progress(session: InterviewSession) -> InterviewProgress:
     return InterviewProgress(
         current_level=str(session.current_level),
@@ -175,12 +165,12 @@ def _progress(session: InterviewSession) -> InterviewProgress:
 
 
 def _selection(
-    service,
+    graph: InterviewGraphRunner,
     session: InterviewSession,
     question: Question,
     market_source: str,
 ) -> SelectionView | None:
-    breakdown = service.explain(session, question)
+    breakdown = graph.service.explain(session, question)
     if not all(hasattr(breakdown, f) for f in ("market", "cv_gap", "level_fit", "final_score")):
         return None
     return SelectionView(
