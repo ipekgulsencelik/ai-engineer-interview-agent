@@ -187,3 +187,86 @@ def test_spooled_file_never_exceeds_memory_budget() -> None:
         sink.write(b"x" * (CV_BODY_SPOOL_MEMORY_BYTES + 1))
         assert sink.tell() == CV_BODY_SPOOL_MEMORY_BYTES + 1
         assert getattr(sink, "_rolled", False) is True
+
+
+
+def test_spool_reads_and_writes_run_off_event_loop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Rollover-capable I/O must run through a worker, including replay."""
+    from src.api.security import bounded_cv_request as buffering
+
+    real_run = buffering.run_in_threadpool
+    operations: list[str] = []
+
+    async def observed_run(func, *args, **kwargs):
+        operations.append(func.__name__)
+        return await real_run(func, *args, **kwargs)
+
+    monkeypatch.setattr(buffering, "run_in_threadpool", observed_run)
+
+    async def scenario() -> None:
+        payload = b"x" * (buffering.CV_BODY_SPOOL_MEMORY_BYTES + 1)
+        messages = iter([
+            {"type": "http.request", "body": payload, "more_body": False},
+        ])
+
+        async def receive():
+            return next(messages)
+
+        with open_private_cv_spool() as spool:
+            length = await spool_cv_body(receive, spool)
+            assert getattr(spool, "_rolled", False) is True
+            replay = replay_spooled_cv_body(receive, spool, length=length)
+            received = bytearray()
+            while True:
+                message = await replay()
+                received.extend(message["body"])
+                if not message["more_body"]:
+                    break
+            assert bytes(received) == payload
+
+    asyncio.run(scenario())
+    assert "write" in operations
+    assert "seek" in operations
+    assert "read" in operations
+
+
+def test_middleware_closes_spooled_upload_via_worker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from src.api.security import candidate_body_gate as gate
+
+    real_run = gate.run_in_threadpool
+    closed: list[str] = []
+
+    async def observed_run(func, *args, **kwargs):
+        if func.__name__ == "close":
+            closed.append("worker-close")
+        return await real_run(func, *args, **kwargs)
+
+    monkeypatch.setattr(gate, "run_in_threadpool", observed_run)
+    container = _test_container(tmp_path)
+    messages = iter([
+        {"type": "http.request", "body": b"%PDF-test", "more_body": False}
+    ])
+    responses: list[dict] = []
+
+    async def receive():
+        return next(messages)
+
+    async def send(message):
+        responses.append(message)
+
+    async def consuming_app(scope, child_receive, child_send):
+        await child_receive()
+        await child_send({
+            "type": "http.response.start", "status": 204, "headers": []
+        })
+        await child_send({"type": "http.response.body", "body": b""})
+
+    middleware = CandidateDataAuthenticationMiddleware(consuming_app)
+    headers = [(b"authorization", auth()["Authorization"].encode("ascii"))]
+    asyncio.run(middleware(_scope(container, headers), receive, send))
+    assert responses[0]["status"] == 204
+    assert closed == ["worker-close"]
