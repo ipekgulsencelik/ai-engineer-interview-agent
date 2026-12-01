@@ -112,22 +112,22 @@ def test_start_requires_signed_identity_and_owner_can_read_answer(tmp_path: Path
 
 
 @pytest.mark.parametrize(
-    "headers",
+    ("headers", "expected"),
     [
-        {},
-        {"Authorization": "not-bearer"},
-        {"Authorization": "Bearer garbage"},
-        {"Authorization": f"Bearer {token(subject='bob')}"},
-        {"Authorization": f"Bearer {token(tenant='tenant-b')}"},
-        {"Authorization": f"Bearer {token(expires_in=-1)}"},
-        {"Authorization": f"Bearer {token(issued_offset=300)}"},
-        {"Authorization": f"Bearer {token(audience='wrong-api')}"},
-        {"Authorization": f"Bearer {token(issuer='wrong-issuer')}"},
-        {"Authorization": f"Bearer {token(alg='none')}"},
+        ({}, 401),
+        ({"Authorization": "not-bearer"}, 401),
+        ({"Authorization": "Bearer garbage"}, 401),
+        ({"Authorization": f"Bearer {token(subject='bob')}"}, 404),
+        ({"Authorization": f"Bearer {token(tenant='tenant-b')}"}, 404),
+        ({"Authorization": f"Bearer {token(expires_in=-1)}"}, 401),
+        ({"Authorization": f"Bearer {token(issued_offset=300)}"}, 401),
+        ({"Authorization": f"Bearer {token(audience='wrong-api')}"}, 401),
+        ({"Authorization": f"Bearer {token(issuer='wrong-issuer')}"}, 401),
+        ({"Authorization": f"Bearer {token(alg='none')}"}, 401),
     ],
 )
 def test_wrong_missing_or_expired_credentials_do_not_expose_other_users(
-    tmp_path: Path, headers: dict[str, str]
+    tmp_path: Path, headers: dict[str, str], expected: int
 ) -> None:
     with app_on(tmp_path) as client:
         started = client.post(BASE, headers=auth(), json={"max_questions": 2})
@@ -139,9 +139,6 @@ def test_wrong_missing_or_expired_credentials_do_not_expose_other_users(
             headers=headers,
             json={"answer": "unauthorized"},
         )
-        expected = 401 if headers.get("Authorization", "").split(" ")[-1] not in {
-            token(subject="bob"), token(tenant="tenant-b")
-        } else 404
         assert read.status_code == expected, read.text
         assert write.status_code == expected, write.text
         assert client.get(f"{BASE}/{session_id}", headers=auth()).json()[
