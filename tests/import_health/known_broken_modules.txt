@@ -3,14 +3,6 @@
 src.api.dependencies.container
 src.application.benchmarking.runners.benchmark_case_runner
 src.application.factories.telemetry_payload_factory
-src.application.graph.builders.graph_node_registrar
-src.application.graph.builders.interview_graph_builder
-src.application.graph.nodes.base_graph_node
-src.application.graph.nodes.evaluation_node
-src.application.graph.nodes.followup_generation_node
-src.application.graph.nodes.level_transition_node
-src.application.graph.nodes.question_selection_node
-src.application.graph.state.interview_graph_state
 src.application.observability.evaluation_trace
 src.application.observability.interview_trace
 src.application.policies.category_hit_policy
@@ -60,8 +52,6 @@ src.evaluation.tracking.validators.worker_node_validator
 src.infrastructure.containers.interview_container
 src.infrastructure.containers.scoring_container
 src.infrastructure.vector_stores.chroma.chroma_vector_store
-src.scripts.helpers.graph_input_builder
-src.scripts.run_interview_graph
 src.scripts.run_retrieval_benchmark
 src.ui.pages.benchmark_dashboard_page
 src.ui.services.benchmark_dashboard_service

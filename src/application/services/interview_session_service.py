@@ -170,13 +170,30 @@ class InterviewSessionService:
         return replace(session, pending_question=best), best
 
     def submit_answer(self, session: InterviewSession, *, answer: str) -> AnswerOutcome:
+        """Grade the pending question's answer and apply the level decision."""
+        evaluation = self.evaluate_answer(session, answer=answer)
+        return self.record_answer(session, answer=answer, evaluation=evaluation)
+
+    def evaluate_answer(self, session: InterviewSession, *, answer: str) -> EvaluationResult:
+        """Step 1 of submit_answer: grade the answer (no state change)."""
         question = session.pending_question
         if question is None:
             raise InterviewSessionError("No question is waiting for an answer.")
         if not answer.strip():
             raise InterviewSessionError("Answer cannot be empty.")
+        return self.evaluator.evaluate(question=question, answer=answer)
 
-        evaluation = self.evaluator.evaluate(question=question, answer=answer)
+    def record_answer(
+        self,
+        session: InterviewSession,
+        *,
+        answer: str,
+        evaluation: EvaluationResult,
+    ) -> AnswerOutcome:
+        """Step 2 of submit_answer: store the turn and decide the level."""
+        question = session.pending_question
+        if question is None:
+            raise InterviewSessionError("No question is waiting for an answer.")
 
         window = (*session.scores_at_level, float(evaluation.score))
         level_after = self.level_transition_service.transition(

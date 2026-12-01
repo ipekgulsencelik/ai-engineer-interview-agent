@@ -1,0 +1,49 @@
+# Interview state machine (LangGraph)
+
+Every interview, in the API and in `run_interview_graph`, runs on this graph
+(`src/application/graph/interview_graph.py`):
+
+```mermaid
+flowchart TD
+    start([START]) --> select_question
+    select_question --> ask_candidate
+    ask_candidate -- "interrupt: wait for the answer" --> evaluate_answer
+    evaluate_answer --> update_level
+    update_level -- "not finished" --> select_question
+    update_level -- "max questions reached" --> finish([END])
+```
+
+| Node | Does | Service call |
+|---|---|---|
+| `select_question` | picks the next question: rules (no repeats, current level, category rotation), then the decision-8 formula | `next_question` |
+| `ask_candidate` | pauses the graph with `interrupt` until the answer arrives | – |
+| `evaluate_answer` | grades the answer (Groq rubric or offline evaluator) | `evaluate_answer` |
+| `update_level` | records the turn and applies the level rule (average of the last 3 scores ≥ 8 up, ≤ 4 down) | `record_answer` |
+
+Generate the diagram from the code with
+`uv run python -m src.scripts.run_interview_graph --draw`.
+
+## How a request maps onto the graph
+
+| API | Graph |
+|---|---|
+| `POST /api/v1/interview/sessions` | new thread (`thread_id` = session id), runs until `ask_candidate` interrupts |
+| `POST …/sessions/{id}/answers` | `Command(resume=answer)` on that thread, runs until the next interrupt or `END` |
+| `GET …/sessions/{id}` | reads the thread's checkpointed state |
+
+## Design decisions
+
+- **Nodes are thin.** The rules live in `InterviewSessionService`; nodes call one
+  method each. The graph owns the flow; the service owns the behaviour, and is
+  tested on its own.
+- **Grading is a separate node.** On resume LangGraph re-runs the node that
+  interrupted. If grading lived in `ask_candidate`, a resumed or retried request
+  could grade (and pay for) the same answer twice.
+- **State is JSON.** LangGraph's default checkpoint serializer does not
+  round-trip the frozen, slotted domain dataclasses: tuples become lists and the
+  nested evaluation result comes back as `None`, without an error.
+  `session_codec.py` converts sessions explicitly; a test checks the round trip.
+- **Checkpointer.** `InMemorySaver`, bounded to 1000 interviews (oldest
+  evicted). Interviews are lost on restart. A durable checkpointer (SQLite or
+  Postgres) can replace it without changing the graph; that is the persistence
+  step of Faz 4.

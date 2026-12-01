@@ -31,9 +31,6 @@ from src.api.routes.market_routes import (
 from src.api.routes.retrieval_routes import (
     router as retrieval_router,
 )
-from src.api.storage.interview_session_store import (
-    InMemoryInterviewSessionStore,
-)
 from src.infrastructure.containers.service_container import (
     ServiceContainer,
 )
@@ -50,10 +47,8 @@ async def lifespan(
         app.state, "container_factory", ServiceContainer
     )
     app.state.container = factory()
-    app.state.interview_sessions = InMemoryInterviewSessionStore()
     yield
     app.state.container = None
-    app.state.interview_sessions = None
 
 
 def registered_route_templates(app: FastAPI) -> frozenset[str]:
