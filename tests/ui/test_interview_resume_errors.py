@@ -14,6 +14,7 @@ from src.ui.services.http_client import HTTPClient  # noqa: E402
 
 
 def _unavailable_resume() -> None:
+    from src.ui.exceptions.api_client_error import APIClientError
     from src.ui.pages.interview_page import InterviewPage
     from src.ui.services.api_client import APIClient
 
@@ -24,6 +25,7 @@ def _unavailable_resume() -> None:
 
 
 def _missing_resume() -> None:
+    from src.ui.exceptions.api_client_error import APIClientError
     from src.ui.pages.interview_page import InterviewPage
     from src.ui.services.api_client import APIClient
 
