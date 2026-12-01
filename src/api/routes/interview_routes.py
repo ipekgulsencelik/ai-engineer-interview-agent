@@ -53,6 +53,9 @@ def start_interview(
 ) -> StartInterviewResponse:
     """Start an adaptive interview (a LangGraph thread) and return its first question."""
     session_id = secrets.token_urlsafe(16)
+    # Bind first: a storage failure cannot leave an unowned graph containing
+    # candidate data. Failed graph starts may leave a harmless reserved id.
+    access.bind(session_id)
     try:
         step = graph.start(
             session_id=session_id,
@@ -65,7 +68,6 @@ def start_interview(
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(422, f"Invalid interview settings: {exc}") from exc
-    access.bind(session_id)
     assert step.next_question is not None
     return StartInterviewResponse(
         session_id=session_id,
