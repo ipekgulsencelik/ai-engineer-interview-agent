@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-01T17:01:55+00:00",
+  "generated_at": "2026-12-01T17:09:08+00:00",
   "evaluator": "offline",
   "samples": 50,
   "annotators": [],
@@ -103,6 +103,7 @@
     "reasons": [
       "needs 3 annotators, has 0",
       "needs >= 30 samples scored by every annotator, has 0",
+      "needs >= 30 samples scored by both humans and the evaluator, has 0",
       "no human-evaluator correlation available"
     ]
   }

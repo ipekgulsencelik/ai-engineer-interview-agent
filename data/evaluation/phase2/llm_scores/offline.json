@@ -1,6 +1,6 @@
 {
   "evaluator": "offline keyword coverage",
-  "scored_at": "2026-12-01T17:01:55+00:00",
+  "scored_at": "2026-12-01T17:09:08+00:00",
   "scores": {
     "p2-001": {
       "technical_accuracy": 10.0,

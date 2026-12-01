@@ -167,6 +167,24 @@ def test_disagreeing_annotators_block_the_decision(tmp_path: Path) -> None:
     assert any("revise the rubric" in r for r in report["decision"]["reasons"])
 
 
+def test_too_few_evaluator_scores_block_the_decision(tmp_path: Path) -> None:
+    """Evaluator failures must not let a handful of pairs decide Faz 3."""
+    store = _store(tmp_path)
+    truth = _annotate(store, raters=3, noise=0.6)
+    partial = dict(list(_evaluator(truth, noise=0.5).items())[:3])
+
+    report = compute_baseline(
+        samples=store.load_samples(),
+        annotations=store.all_annotations(),
+        evaluator_name="test",
+        evaluator_scores=partial,
+    )
+
+    assert report["fully_annotated_samples"] == 50
+    assert report["decision"]["status"] == "not_ready"
+    assert any("both humans and the evaluator, has 3" in r for r in report["decision"]["reasons"])
+
+
 def test_markdown_report_states_the_decision(tmp_path: Path) -> None:
     store = _store(tmp_path)
     truth = _annotate(store, raters=3, noise=0.6)

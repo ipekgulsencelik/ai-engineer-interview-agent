@@ -201,6 +201,14 @@ def _decision(report: dict[str, Any]) -> dict[str, Any]:
             "annotators disagree (kappa below 0.6): revise the rubric and re-score "
             "before judging the evaluator"
         )
+    paired = alignment.get("n", 0)
+    if paired < MIN_ANNOTATED_SAMPLES:
+        # The evaluator may have failed on some samples (run_baseline keeps
+        # going); a decision needs enough samples scored by humans AND it.
+        reasons.append(
+            f"needs >= {MIN_ANNOTATED_SAMPLES} samples scored by both humans and the "
+            f"evaluator, has {paired}"
+        )
     r = alignment.get("pearson_r")
     if r is None:
         reasons.append("no human-evaluator correlation available")

@@ -1,6 +1,6 @@
 # Evaluation baseline (Faz 2)
 
-Generated 2026-12-01T17:01:55+00:00 by `python -m src.scripts.run_baseline` — evaluator **offline**.
+Generated 2026-12-01T17:09:08+00:00 by `python -m src.scripts.run_baseline` — evaluator **offline**.
 
 ## Decision
 
@@ -8,6 +8,7 @@ Generated 2026-12-01T17:01:55+00:00 by `python -m src.scripts.run_baseline` — 
 
 - needs 3 annotators, has 0
 - needs >= 30 samples scored by every annotator, has 0
+- needs >= 30 samples scored by both humans and the evaluator, has 0
 - no human-evaluator correlation available
 
 ## Data
