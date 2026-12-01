@@ -34,6 +34,10 @@ replace network restrictions, HTTPS termination, origin protection, rate
 limiting, egress rules, CSRF controls or IdP session revocation. It rejects all websocket requests in production (code 1008) until
 a separately authorized websocket route can be safely designed.
 
+Both the middleware and the startup authentication guard use the same
+`is_production_environment()` predicate, including case and surrounding
+whitespace normalization. No production spelling can activate only one guard.
+
 `ENV=development` retains the local demo behavior. The operator MUST set
 `ENV=production` in any real deployment and `INTERVIEW_AUTH_ENABLED=true`.
 A misconfigured environment bypasses this runtime gate, so production

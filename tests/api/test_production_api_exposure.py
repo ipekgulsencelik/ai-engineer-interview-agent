@@ -65,7 +65,9 @@ def test_explicit_production_http_allowlist(
     assert production_route_allowed(method, path) is expected
 
 
-@pytest.mark.parametrize("env", ["production", "prod", "PRODUCTION"])
+@pytest.mark.parametrize(
+    "env", ["production", "prod", "PRODUCTION", " production ", " ProD\t"]
+)
 def test_production_denies_unowned_routes_and_allows_owner_workflow(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, env: str
 ) -> None:
@@ -173,3 +175,15 @@ def test_production_does_not_expose_future_websocket_routes(
             with client.websocket_connect("/api/v1/interview/private-stream"):
                 pass
         assert exc.value.code == 1008
+
+
+@pytest.mark.parametrize(
+    "env", ["production", "prod", "PRODUCTION", " production ", "\\t ProD  "]
+)
+def test_every_production_alias_requires_auth_at_startup(
+    monkeypatch: pytest.MonkeyPatch, env: str
+) -> None:
+    """Regression: exposure gate and startup check must share normalization."""
+    monkeypatch.setattr(settings, "ENV", env)
+    with pytest.raises(RuntimeError, match="required in production"):
+        ServiceContainer(interview_auth_enabled=False)

@@ -16,6 +16,7 @@ import re
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from src.config.environment import is_production_environment
 from src.config.settings import settings
 
 # Only the verified session-owner API introduced in Phase 4.1 may be exposed
@@ -50,7 +51,7 @@ class ProductionExposureBoundaryMiddleware:
     async def __call__(
         self, scope: Scope, receive: Receive, send: Send
     ) -> None:
-        production = settings.ENV.strip().lower() in {"prod", "production"}
+        production = is_production_environment(settings.ENV)
         if scope["type"] == "websocket" and production:
             # A future websocket route must not bypass the HTTP allowlist.
             await send({"type": "websocket.close", "code": 1008})
