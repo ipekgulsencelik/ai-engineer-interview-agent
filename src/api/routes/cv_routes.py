@@ -21,6 +21,9 @@ from src.api.storage.cv_upload_file_storage import (
 from src.application.services.cv_analysis_orchestration_service import (
     CVAnalysisOrchestrationService,
 )
+from src.infrastructure.cv.pdfplumber_cv_text_extractor import (
+    CVResourceLimitError,
+)
 
 router = APIRouter(
     prefix="/cv",
@@ -56,6 +59,11 @@ async def analyze_cv(
                 service.analyze_cv,
                 file_path=path,
             )
+    except CVResourceLimitError as exc:
+        raise HTTPException(
+            status.HTTP_413_CONTENT_TOO_LARGE,
+            str(exc),
+        ) from exc
     except ValueError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     except Exception as exc:  # noqa: BLE001 - malformed PDFs raise many types

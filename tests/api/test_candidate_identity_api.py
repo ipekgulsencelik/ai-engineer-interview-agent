@@ -143,3 +143,31 @@ def test_declared_oversized_upload_is_rejected_before_multipart_parse(
             content=b"%PDF-",
         )
         assert response.status_code == 413, response.text
+
+
+
+@pytest.mark.parametrize("env", ["development", "production", " PRODUCTION "])
+def test_candidate_identity_does_not_bypass_interview_deletion(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, env: str
+) -> None:
+    """Shared bearer verification must preserve the erasure ownership lock."""
+    monkeypatch.setattr(settings, "ENV", env)
+    base = "/api/v1/interview/sessions"
+    with secure_client(tmp_path) as client:
+        started = client.post(
+            base, json={"max_questions": 2}, headers=auth()
+        )
+        assert started.status_code == 201, started.text
+        sid = started.json()["session_id"]
+        # Production default-deny still blocks the not-yet-owned CV surface.
+        expected_cv_status = 404 if env.strip().lower() == "production" else 422
+        assert client.post(CV, headers=auth()).status_code == expected_cv_status
+        assert client.delete(
+            f"{base}/{sid}", headers=auth(subject="other")
+        ).status_code == 404
+        assert client.delete(
+            f"{base}/{sid}", headers=auth()
+        ).status_code == 204
+        assert client.get(
+            f"{base}/{sid}", headers=auth()
+        ).status_code == 404
