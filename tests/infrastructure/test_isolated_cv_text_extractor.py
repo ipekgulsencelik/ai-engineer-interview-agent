@@ -1,19 +1,51 @@
-"""Linux worker smoke and fault-injection tests."""
+"""Linux isolated worker: real-PDF smoke and bounded IPC fault injection."""
 
 from __future__ import annotations
 
-import sys
+import os
 from pathlib import Path
+import sys
+import threading
+import time
 
 import pytest
 
 from src.infrastructure.cv.isolated_cv_text_extractor import (
     IsolatedCVTextExtractor,
     IsolatedCVWorkerError,
+    MAX_WORKER_OUTPUT_BYTES,
 )
 from tests.helpers.pdf_factory import text_pdf
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux worker only")
+
+
+def _fake_worker(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    source: str,
+    *,
+    timeout_seconds: float = 2.0,
+    cancel_event: threading.Event | None = None,
+) -> tuple[IsolatedCVTextExtractor, Path]:
+    path = tmp_path / "synthetic.pdf"
+    path.write_bytes(b"%PDF-synthetic")
+    extractor = IsolatedCVTextExtractor(
+        timeout_seconds=timeout_seconds,
+        cancel_event=cancel_event,
+    )
+    monkeypatch.setattr(
+        extractor,
+        "_worker_command",
+        lambda _: [sys.executable, "-c", source],
+    )
+    return extractor, path
+
+
+def _assert_reaped(pid_path: Path) -> None:
+    pid = int(pid_path.read_text(encoding="utf-8"))
+    with pytest.raises(ProcessLookupError):
+        os.kill(pid, 0)
 
 
 def test_extracts_real_pdf_in_separate_process(tmp_path: Path) -> None:
@@ -37,7 +69,98 @@ def test_rejects_excessive_pages(tmp_path: Path) -> None:
 
 
 def test_timeout_configuration_is_bounded() -> None:
-    with pytest.raises(ValueError):
-        IsolatedCVTextExtractor(timeout_seconds=0)
-    with pytest.raises(ValueError):
-        IsolatedCVTextExtractor(timeout_seconds=61)
+    for bad_value in (0, 61, float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="Invalid parser timeout"):
+            IsolatedCVTextExtractor(timeout_seconds=bad_value)
+
+
+def test_worker_stdout_over_budget_is_rejected_before_buffer_growth(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = (
+        "import sys; "
+        f"sys.stdout.buffer.write(b'A' * {MAX_WORKER_OUTPUT_BYTES + 1000}); "
+        "sys.stdout.flush()"
+    )
+    extractor, path = _fake_worker(tmp_path, monkeypatch, source)
+    with pytest.raises(IsolatedCVWorkerError, match="output exceeded limit"):
+        extractor.extract_text(file_path=path)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "print('not a json message')",
+        "print('[]')",
+        "print('{\"status\": \"unexpected\"}')",
+        "print('{\"status\": \"ok\", \"text\": 9}')",
+    ],
+)
+def test_malformed_worker_messages_fail_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, source: str
+) -> None:
+    extractor, path = _fake_worker(tmp_path, monkeypatch, source)
+    with pytest.raises(IsolatedCVWorkerError, match="Invalid PDF worker result"):
+        extractor.extract_text(file_path=path)
+
+
+def test_timeout_terminates_and_reaps_blocked_worker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pid_path = tmp_path / "timed-out.pid"
+    source = (
+        "import os,time,pathlib; "
+        f"pathlib.Path({str(pid_path)!r}).write_text(str(os.getpid())); "
+        "time.sleep(30)"
+    )
+    extractor, path = _fake_worker(
+        tmp_path, monkeypatch, source, timeout_seconds=0.6
+    )
+    with pytest.raises(IsolatedCVWorkerError, match="exceeded time limit"):
+        extractor.extract_text(file_path=path)
+    assert pid_path.exists()
+    _assert_reaped(pid_path)
+
+
+def test_cancellation_event_terminates_running_worker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pid_path = tmp_path / "cancelled.pid"
+    source = (
+        "import os,time,pathlib; "
+        f"pathlib.Path({str(pid_path)!r}).write_text(str(os.getpid())); "
+        "time.sleep(30)"
+    )
+    cancelled = threading.Event()
+    extractor, path = _fake_worker(
+        tmp_path, monkeypatch, source, cancel_event=cancelled
+    )
+
+    def request_cancellation() -> None:
+        deadline = time.monotonic() + 3.0
+        while not pid_path.exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        cancelled.set()
+
+    trigger = threading.Thread(target=request_cancellation, daemon=True)
+    trigger.start()
+    try:
+        with pytest.raises(IsolatedCVWorkerError, match="was cancelled"):
+            extractor.extract_text(file_path=path)
+    finally:
+        trigger.join(timeout=3)
+    assert pid_path.exists()
+    _assert_reaped(pid_path)
+
+
+def test_cancelled_before_spawn_never_starts_worker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cancelled = threading.Event()
+    cancelled.set()
+    extractor, path = _fake_worker(
+        tmp_path, monkeypatch, "raise RuntimeError('must not execute')",
+        cancel_event=cancelled,
+    )
+    with pytest.raises(IsolatedCVWorkerError, match="was cancelled"):
+        extractor.extract_text(file_path=path)
