@@ -7,7 +7,7 @@ adapter can produce VerifiedInterviewPrincipal for use here.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol
+from typing import ContextManager, Protocol
 
 
 class InterviewOwnershipError(RuntimeError):
@@ -34,9 +34,7 @@ class VerifiedInterviewPrincipal:
                 or any(ord(char) < 32 for char in value)
             ):
                 raise ValueError(f"invalid verified identity {name}")
-            # json.loads accepts lone UTF-16 surrogate escapes, but SQLite
-            # cannot persist those strings as UTF-8. Reject at the trusted
-            # principal boundary, before any candidate checkpoint is created.
+            # JSON may decode a lone UTF-16 surrogate, but SQLite cannot persist it.
             try:
                 value.encode("utf-8")
             except UnicodeEncodeError as exc:
@@ -46,9 +44,23 @@ class VerifiedInterviewPrincipal:
 class InterviewOwnershipPort(Protocol):
     """Atomic first-writer binding and exact owner verification."""
 
+    def exclusive(self) -> ContextManager[None]: ...
+
     def bind(
         self, *, session_id: str, principal: VerifiedInterviewPrincipal
     ) -> bool: ...
+
+    def begin_delete(
+        self, *, session_id: str, principal: VerifiedInterviewPrincipal
+    ) -> bool: ...
+
+    def pending_deletions(self, *, limit: int) -> tuple[str, ...]: ...
+
+    def mark_expired_before(self, *, cutoff: int, limit: int) -> int: ...
+
+    def finish_delete(self, *, session_id: str) -> None: ...
+
+    def record_delete_failure(self, *, session_id: str) -> None: ...
 
     def is_owner(
         self, *, session_id: str, principal: VerifiedInterviewPrincipal
@@ -60,6 +72,27 @@ class InterviewOwnershipService:
 
     def __init__(self, repository: InterviewOwnershipPort) -> None:
         self._repository = repository
+
+    def operation(self) -> ContextManager[None]:
+        """Cross-process exclusive gate for API graph operations and erasure."""
+        return self._repository.exclusive()
+
+    def begin_delete(
+        self, *, session_id: str, principal: VerifiedInterviewPrincipal
+    ) -> bool:
+        return self._repository.begin_delete(session_id=session_id, principal=principal)
+
+    def pending_deletions(self, *, limit: int) -> tuple[str, ...]:
+        return self._repository.pending_deletions(limit=limit)
+
+    def mark_expired_before(self, *, cutoff: int, limit: int) -> int:
+        return self._repository.mark_expired_before(cutoff=cutoff, limit=limit)
+
+    def finish_delete(self, *, session_id: str) -> None:
+        self._repository.finish_delete(session_id=session_id)
+
+    def record_delete_failure(self, *, session_id: str) -> None:
+        self._repository.record_delete_failure(session_id=session_id)
 
     def bind_new(
         self, *, session_id: str, principal: VerifiedInterviewPrincipal

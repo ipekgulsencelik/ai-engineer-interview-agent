@@ -137,6 +137,14 @@ class ServiceContainer:
         )
 
     @cached_property
+    def interview_deletion(self):
+        from src.application.security.interview_deletion import InterviewDeletionService
+
+        return InterviewDeletionService(
+            owners=self.interview_ownership, checkpoints=self.interview_graph
+        )
+
+    @cached_property
     def market_weights(self) -> MarketWeightsProvider:
         return MarketWeightsProvider(MarketDataStore(self._market_data_directory))
 

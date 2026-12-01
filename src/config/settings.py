@@ -238,6 +238,7 @@ class Settings(BaseSettings):
     INTERVIEW_AUTH_ISSUER: str = "interview-agent-local"
     INTERVIEW_AUTH_AUDIENCE: str = "interview-api"
     INTERVIEW_OWNERSHIP_DB_PATH: str = "data/app/interview-owners.sqlite"
+    INTERVIEW_RETENTION_DAYS: int = 30
 
     # Trusted Streamlit-server bridge from native st.login/st.user OIDC to
     # the first-party interview API bearer token. These identifiers must
