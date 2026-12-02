@@ -5,7 +5,7 @@
 #   docker compose build --build-arg WITH_VOICE=true
 
 # ---- builder: resolve the locked environment once ---------------------------
-FROM python:3.11-slim AS builder
+FROM python:3.15-slim AS builder
 
 ENV UV_FROZEN=1 \
     UV_NO_DEV=1 \
@@ -29,7 +29,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     fi
 
 # ---- runtime: no build tools, unprivileged user -----------------------------
-FROM python:3.11-slim AS runtime
+FROM python:3.15-slim AS runtime
 
 ENV PATH="/app/.venv/bin:$PATH" \
     # The project itself is not installed (--no-install-project): make `src`
