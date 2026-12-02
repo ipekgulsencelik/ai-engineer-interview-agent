@@ -49,6 +49,8 @@ def test_dev_image_is_multi_stage_and_unprivileged() -> None:
     # Only Streamlit's config, never secrets.toml; no runtime state baked in.
     assert "COPY .streamlit/config.toml" in dockerfile and "COPY .streamlit " not in dockerfile
     assert "COPY data/app" not in dockerfile and "COPY . ." not in dockerfile
+    # Streamlit adds only the script's folder to sys.path; the UI imports `src`.
+    assert "PYTHONPATH=/app" in dockerfile
     # `uv run` would re-sync at start and drop the optional voice packages.
     assert "uv run" not in dockerfile.split("FROM python:3.11-slim AS runtime")[1]
 

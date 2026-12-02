@@ -32,6 +32,9 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 FROM python:3.11-slim AS runtime
 
 ENV PATH="/app/.venv/bin:$PATH" \
+    # The project itself is not installed (--no-install-project): make `src`
+    # importable for `streamlit run src/ui/app.py`, which only adds src/ui.
+    PYTHONPATH=/app \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     # Model downloads (embeddings, Whisper) go to the data volume, not the image.
