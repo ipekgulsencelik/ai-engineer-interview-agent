@@ -166,3 +166,40 @@ class ReviewPlanResponse(BaseModel):
     upcoming: list[ReviewItemView]
     graduated: int
     next_due_at: datetime | None
+
+
+class ReportCategoryView(BaseModel):
+    category: str
+    average_score: float | None
+    answered: int
+    # Share of job postings asking for the category (or the bank prior), 0..1.
+    market_weight: float
+    # Latest score in the owner's earlier interviews; None if unknown.
+    previous_score: float | None = None
+    change: float | None = None
+
+
+class PlanItemView(BaseModel):
+    category: str
+    # weak: scored below 7/10 here; untested: in demand but not asked.
+    kind: Literal["weak", "untested"]
+    priority: float  # market_weight x score gap
+    score: float | None
+    market_weight: float
+    previous_score: float | None = None
+    study_keywords: list[str]  # key points the answers missed, most frequent first
+    market_skills: list[str]  # skills job postings ask for in this category
+    follow_up_questions: list[str]
+
+
+class InterviewReportResponse(BaseModel):
+    session_id: str
+    market_source: Literal["job_postings", "question_bank_prior"]
+    overall_score: float | None
+    # Demand-weighted average score over the covered categories, 0..100.
+    market_alignment: float | None
+    # Share of total market demand this interview covered, 0..1.
+    market_coverage: float
+    strengths: list[str]
+    categories: list[ReportCategoryView]
+    plan: list[PlanItemView]

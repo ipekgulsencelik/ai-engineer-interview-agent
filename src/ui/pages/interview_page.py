@@ -4,6 +4,7 @@ from typing import Any
 
 import streamlit as st
 
+from src.ui.components.interview_report_view import render_report
 from src.ui.components.voice_controls import answer_key, render_voice_controls
 
 from src.ui.components.market_notice import load_market, render_market_notice
@@ -219,6 +220,24 @@ class InterviewPage:
                 st.info(f"Level {direction}: {last['level_before']} → {last['level_after']}")
 
     @staticmethod
+    def _render_category_bars(categories: list[dict[str, Any]]) -> None:
+        """Fallback when the report endpoint is unavailable."""
+        if not categories:
+            return
+        st.subheader("By category")
+        st.bar_chart(
+            {
+                "category": [c["category"] for c in categories],
+                "average score": [c["average_score"] for c in categories],
+            },
+            x="category",
+            y="average score",
+            horizontal=True,
+        )
+        weakest = categories[0]
+        st.write(f"Weakest area: **{weakest['category']}** ({weakest['average_score']:.1f}/10).")
+
+    @staticmethod
     def _render_summary(state: dict[str, Any]) -> None:
         summary = state.get("summary") or APIClient.get_interview(session_id=state["session_id"])
         st.header("Interview summary")
@@ -227,20 +246,14 @@ class InterviewPage:
         average = summary["average_score"]
         cols[1].metric("Average score", f"{average:.1f}/10" if average is not None else "-")
 
-        categories = summary["categories"]
-        if categories:
-            st.subheader("By category")
-            st.bar_chart(
-                {
-                    "category": [c["category"] for c in categories],
-                    "average score": [c["average_score"] for c in categories],
-                },
-                x="category",
-                y="average score",
-                horizontal=True,
-            )
-            weakest = categories[0]
-            st.write(f"Weakest area: **{weakest['category']}** ({weakest['average_score']:.1f}/10).")
+        try:
+            report = APIClient.get_interview_report(session_id=state["session_id"])
+        except APIClientError:
+            report = None
+        if report is not None:
+            render_report(report)
+        else:
+            InterviewPage._render_category_bars(summary["categories"])
 
         with st.expander("All answers"):
             for i, turn in enumerate(summary["turns"], start=1):
