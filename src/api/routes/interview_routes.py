@@ -21,6 +21,9 @@ from src.api.schemas.interview.session_schemas import (
     InterviewHistoryResponse,
     InterviewProgress,
     InterviewProgressResponse,
+    InterviewReportResponse,
+    PlanItemView,
+    ReportCategoryView,
     InterviewSummaryResponse,
     QuestionView,
     ReviewItemView,
@@ -44,6 +47,7 @@ from src.application.services.interview_progress import (
     started_at,
     summarize,
 )
+from src.application.services.interview_report import MarketDemand, build_report
 from src.application.services.spaced_repetition import (
     ReviewItem,
     build_review_plan,
@@ -278,6 +282,97 @@ def _load_owned(
                 )
             )
     return sessions
+
+
+@router.get(
+    "/sessions/{session_id}/report",
+    response_model=InterviewReportResponse,
+)
+def interview_report(
+    session_id: str,
+    access: InterviewAccessDependency,
+    graph: InterviewGraphDependency,
+    container: ServiceContainerDependency,
+    market_source: MarketSourceDependency,
+) -> InterviewReportResponse:
+    """Radar data, market alignment and a development plan for one interview.
+
+    Signed-in owners also get the change against their earlier interviews.
+    """
+    with access.operation():
+        access.require(session_id)
+        try:
+            session = graph.session(session_id)
+        except InterviewNotFoundError as exc:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Interview session not found.") from exc
+
+    market = _market_demand(container, graph)
+    previous = _previous_scores(access, graph, session_id) if access.principal is not None else None
+    report = build_report(session, market=market, previous_scores=previous, categories=sorted(market))
+    return InterviewReportResponse(
+        session_id=session_id,
+        market_source=market_source,  # type: ignore[arg-type]
+        overall_score=report.overall_score,
+        market_alignment=report.market_alignment,
+        market_coverage=report.market_coverage,
+        strengths=list(report.strengths),
+        categories=[
+            ReportCategoryView(
+                category=c.category,
+                average_score=c.average_score,
+                answered=c.answered,
+                market_weight=c.market_weight,
+                previous_score=c.previous_score,
+                change=c.change,
+            )
+            for c in report.categories
+        ],
+        plan=[
+            PlanItemView(
+                category=p.category,
+                kind=p.kind,  # type: ignore[arg-type]
+                priority=p.priority,
+                score=p.score,
+                market_weight=p.market_weight,
+                previous_score=p.previous_score,
+                study_keywords=list(p.study_keywords),
+                market_skills=list(p.market_skills),
+                follow_up_questions=list(p.follow_up_questions),
+            )
+            for p in report.plan
+        ],
+    )
+
+
+def _market_demand(container, graph: InterviewGraphRunner) -> dict[str, MarketDemand]:
+    """Demand per bank category: JobIntel's share of postings when available
+    (the repository already applies it), otherwise the bank's priors."""
+    weights: dict[str, list[float]] = defaultdict(list)
+    for question in graph.service.question_repository.list_all():
+        weights[str(question.category)].append(float(question.market_weight))
+    snapshot = container.market_weights.snapshot()
+    market = {}
+    for category, values in weights.items():
+        demand = snapshot.demand(category) if snapshot else None
+        market[category] = MarketDemand(
+            weight=sum(values) / len(values),
+            top_skills=tuple(demand.top_skills) if demand else (),
+        )
+    return market
+
+
+def _previous_scores(access, graph: InterviewGraphRunner, session_id: str) -> dict[str, float]:
+    """Latest score per category from the owner's interviews before this one."""
+    # Read as far back as the review schedule does, so older interviews
+    # still find their predecessors.
+    owned = list(reversed(_load_owned(access, graph, limit=REVIEW_SESSION_LIMIT)))  # oldest first
+    position = next((i for i, o in enumerate(owned) if o.session_id == session_id), None)
+    if position is None:
+        # Outside the loaded window: its place in time is unknown, and the
+        # loaded sessions may all be later ones. No baseline beats a wrong one.
+        return {}
+    progress = build_progress(owned[:position])
+    return {c.category: c.latest_score for c in progress.categories}
 
 
 @router.get(

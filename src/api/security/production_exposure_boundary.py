@@ -26,6 +26,9 @@ _SESSION_ID = r"[A-Za-z0-9_-]{1,128}"
 _OWNER_SESSION = re.compile(
     rf"^/api/v1/interview/sessions/{_SESSION_ID}$"
 )
+_OWNER_REPORT = re.compile(
+    rf"^/api/v1/interview/sessions/{_SESSION_ID}/report$"
+)
 _OWNER_ANSWERS = re.compile(
     rf"^/api/v1/interview/sessions/{_SESSION_ID}/answers$"
 )
@@ -47,6 +50,8 @@ def production_route_allowed(method: str, path: str) -> bool:
     if method == "POST" and path == "/api/v1/interview/sessions":
         return True
     if method == "GET" and path in _OWNER_HISTORY:
+        return True
+    if method == "GET" and _OWNER_REPORT.fullmatch(path):
         return True
     if method in {"GET", "DELETE"} and _OWNER_SESSION.fullmatch(path):
         return True

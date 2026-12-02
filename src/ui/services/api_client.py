@@ -8,6 +8,7 @@ from src.ui.constants.api_routes import (
     EVALUATION_ROUTE,
     CV_ANALYSIS_ROUTE,
     INTERVIEW_PROGRESS_ROUTE,
+    INTERVIEW_REPORT_ROUTE,
     INTERVIEW_REVIEWS_ROUTE,
     VOICE_QUESTION_SPEECH_ROUTE,
     VOICE_STATUS_ROUTE,
@@ -115,6 +116,14 @@ class APIClient:
     ) -> dict[str, Any]:
         return HTTPClient.get_json(
             url=f"{BASE_API_URL}{INTERVIEW_SESSIONS_ROUTE}/{session_id}",
+            timeout=NEXT_QUESTION_TIMEOUT_SECONDS,
+            headers=interview_api_headers(),
+        )
+
+    @classmethod
+    def get_interview_report(cls, *, session_id: str) -> dict[str, Any]:
+        return HTTPClient.get_json(
+            url=f"{BASE_API_URL}{INTERVIEW_REPORT_ROUTE.format(session_id=quote(session_id, safe=''))}",
             timeout=NEXT_QUESTION_TIMEOUT_SECONDS,
             headers=interview_api_headers(),
         )

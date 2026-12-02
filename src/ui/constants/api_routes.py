@@ -47,3 +47,7 @@ VOICE_TRANSCRIPTIONS_ROUTE: Final[str] = (
 VOICE_QUESTION_SPEECH_ROUTE: Final[str] = (
     "/api/v1/voice/questions/{question_id}/speech"
 )
+
+INTERVIEW_REPORT_ROUTE: Final[str] = (
+    "/api/v1/interview/sessions/{session_id}/report"
+)
