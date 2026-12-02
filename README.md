@@ -45,6 +45,8 @@ docker compose up --build
 ```
 
 - UI: http://localhost:8501 · API: http://localhost:8000/docs
+- Her iki port yalnızca bilgisayarınızın `127.0.0.1` adresinde yayımlanır;
+  ağınızdaki diğer cihazlara açılmaz. Girişsiz demo modunu internete açmayın.
 - `.env` varsa okunur, yoksa demo modunda açılır.
 - Mülakatlar, indirilen modeller ve arama indeksi Docker volume'lerinde
   saklanır; konteyneri yeniden oluşturmak bunları silmez.
@@ -58,7 +60,7 @@ Bu dosya yerel kullanım ve demo içindir; production imajı `Dockerfile.release
 ### Docker olmadan
 #### API (FastAPI)
 ```bash
-uv run uvicorn src.api.app:app --reload --host 0.0.0.0 --port 8000
+uv run uvicorn src.api.app:app --reload --host 127.0.0.1 --port 8000
 ```
 
 Swagger:
