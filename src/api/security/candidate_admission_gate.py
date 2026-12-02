@@ -7,6 +7,7 @@ candidate API itself does NOT become production-public through this guard.
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import Callable
 from typing import TypeVar
 
@@ -31,7 +32,17 @@ _WORKLOAD_ROUTES = {
     ("POST", "/api/v1/cv/analyze"): CandidateOperation.CV,
     ("POST", "/api/v1/evaluations"): CandidateOperation.EVALUATION,
     ("POST", "/api/v1/retrieval/next-question"): CandidateOperation.RETRIEVAL,
+    ("POST", "/api/v1/voice/transcriptions"): CandidateOperation.VOICE_TRANSCRIPTION,
 }
+# GET /api/v1/voice/questions/{question_id}/speech (exact shape only).
+_VOICE_SPEECH = re.compile(r"^/api/v1/voice/questions/[^/]+/speech$")
+
+
+def _workload(method: object, path: str) -> CandidateOperation | None:
+    operation = _WORKLOAD_ROUTES.get((method, path))  # type: ignore[arg-type]
+    if operation is None and method == "GET" and _VOICE_SPEECH.fullmatch(path):
+        return CandidateOperation.VOICE_SPEECH
+    return operation
 
 
 _ResultT = TypeVar("_ResultT")
@@ -130,9 +141,7 @@ class CandidateAdmissionMiddleware:
         if scope["type"] != "http":
             await self._app(scope, receive, send)
             return
-        operation = _WORKLOAD_ROUTES.get(
-            (scope.get("method"), effective_route_path(scope))
-        )
+        operation = _workload(scope.get("method"), effective_route_path(scope))
         if operation is None:
             await self._app(scope, receive, send)
             return

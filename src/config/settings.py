@@ -245,6 +245,23 @@ class Settings(BaseSettings):
     CANDIDATE_ADMISSION_ENABLED: bool = False
     CANDIDATE_ADMISSION_DB_PATH: str = "data/app/candidate-admission.sqlite"
 
+    # Faz 5 voice interview (decisions 16-17). Off by default: the voice API
+    # answers 404 and no speech package or model is loaded. Providers are
+    # tried in order; unusable ones (missing key, package or model) are
+    # skipped. Production keeps denying /voice/* (candidate-data surface).
+    VOICE_ENABLED: bool = False
+    STT_PROVIDERS: str = "faster_whisper,groq_whisper"
+    TTS_PROVIDERS: str = "elevenlabs,piper"
+    FASTER_WHISPER_MODEL: str = "base"
+    GROQ_WHISPER_MODEL: str = "whisper-large-v3-turbo"
+    ELEVENLABS_API_KEY: SecretStr = SecretStr("")
+    # A professional, neutral interviewer voice (PROJECT_CONTEXT, Faz 5).
+    ELEVENLABS_VOICE_ID: str = ""
+    ELEVENLABS_MODEL: str = "eleven_multilingual_v2"
+    PIPER_MODEL_PATH: str = ""
+    # Synthesized bank questions (not candidate data); safe to delete.
+    VOICE_CACHE_DIR: str = "data/app/voice-cache"
+
 
     # Trusted Streamlit-server bridge from native st.login/st.user OIDC to
     # the first-party interview API bearer token. These identifiers must

@@ -18,6 +18,7 @@ from src.application.observability.http_server_telemetry import (
 from src.api.routes.cv_routes import (
     router as cv_router,
 )
+from src.api.routes.voice_routes import router as voice_router
 from src.api.routes.evaluation_dashboard_router import (
     router as evaluation_dashboard_router,
 )
@@ -121,6 +122,10 @@ def create_app(
 
     app.include_router(
         evaluation_dashboard_router,
+        prefix="/api/v1",
+    )
+    app.include_router(
+        voice_router,
         prefix="/api/v1",
     )
 
