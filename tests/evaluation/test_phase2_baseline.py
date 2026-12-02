@@ -215,14 +215,14 @@ def test_cli_scores_offline_and_writes_reports(tmp_path: Path, capsys) -> None:
     )
 
     assert code == 0
-    cached = json.loads((store.directory / "llm_scores/offline.json").read_text())
+    cached = json.loads((store.directory / "llm_scores/offline.json").read_text(encoding="utf-8"))
     assert len(cached["scores"]) == 50
-    report = json.loads((report_dir / "baseline_offline.json").read_text())
+    report = json.loads((report_dir / "baseline_offline.json").read_text(encoding="utf-8"))
     assert report["decision"]["status"] == "not_ready"
     assert report["evaluator_vs_intended"]["by_intended_tier"]["strong"]["evaluator_mean"] > (
         report["evaluator_vs_intended"]["by_intended_tier"]["weak"]["evaluator_mean"]
     )
-    assert "**Not ready**" in markdown.read_text()
+    assert "**Not ready**" in markdown.read_text(encoding="utf-8")
 
     main(["--data", str(store.directory), "--report-dir", str(report_dir), "--markdown", str(markdown)])
     assert "0 new" in capsys.readouterr().out  # cached on the second run

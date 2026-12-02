@@ -37,7 +37,7 @@ def test_scores_are_saved_and_tool_moves_to_next_sample(data_dir: Path) -> None:
     at.button[0].click().run()
 
     assert not at.exception
-    saved = json.loads((data_dir / "annotations/rater-a.json").read_text())
+    saved = json.loads((data_dir / "annotations/rater-a.json").read_text(encoding="utf-8"))
     assert len(saved["scores"]) == 1
     (score,) = saved["scores"].values()
     assert (score["technical_accuracy"], score["depth"], score["communication"]) == (8.0, 6.0, 9.0)
