@@ -89,6 +89,7 @@ class SpeechToTextService:
                 provider=transcript.provider,
                 duration_seconds=transcript.duration_seconds,
                 language=transcript.language,
+                words=transcript.words,
             )
         raise SpeechUnavailableError("Speech-to-text is unavailable; please type your answer.")
 

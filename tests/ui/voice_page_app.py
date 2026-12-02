@@ -34,7 +34,28 @@ def page(
         st.session_state["uploaded"] = content
         if transcribe_error:
             raise APIClientError("Speech-to-text is unavailable", status_code=503)
-        return {"text": "RAG retrieves context first", "provider": "fake"}
+        return {
+            "text": "RAG retrieves context first",
+            "provider": "fake",
+            "fluency": {
+                "words": 40,
+                "speaking_seconds": 15.0,
+                "words_per_minute": 160.0,
+                "pauses": 2,
+                "long_pauses": 1,
+                "longest_pause_seconds": 2.4,
+                "fillers": 3,
+                "fillers_per_100_words": 7.5,
+                "top_fillers": [
+                    {"word": "um", "count": 2},
+                    {"word": "like", "count": 1},
+                ],
+                "timed": True,
+                "tips": [
+                    "Many filler words (8 per 100 words): pause silently instead of saying them."
+                ],
+            },
+        }
 
     def audio(cls, *, question_id):
         st.session_state["audio_requests"] = (
@@ -53,16 +74,17 @@ def page(
         Recording() if recording else None
     )  # type: ignore[assignment]
 
-    interview_page.begin_interview(
-        {
-            "session_id": "s1",
-            "question": QUESTION,
-            "progress": {
-                "current_level": "JR",
-                "answered": 0,
-                "max_questions": 2,
-                "finished": False,
-            },
-        }
-    )
+    if "interview" not in st.session_state:  # start once, like the real page
+        interview_page.begin_interview(
+            {
+                "session_id": "s1",
+                "question": QUESTION,
+                "progress": {
+                    "current_level": "JR",
+                    "answered": 0,
+                    "max_questions": 2,
+                    "finished": False,
+                },
+            }
+        )
     interview_page.InterviewPage._render_question(st.session_state["interview"])

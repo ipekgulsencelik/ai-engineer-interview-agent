@@ -66,6 +66,13 @@ def test_voice_mode_reads_the_question_and_fills_the_answer_box() -> None:
         at.text_area[0].value == "RAG retrieves context first"
     )  # editable before submit
     assert at.session_state["audio_requests"] == 1  # question audio fetched once
+    captions = [c.value for c in at.caption]
+    assert any(
+        "160 words/min · 2 pauses (longest 2.4 s) · 3 filler words (um ×2, like ×1)"
+        in c
+        for c in captions
+    )
+    assert any("Many filler words" in c for c in captions)
 
 
 def test_failed_transcription_keeps_the_text_answer_working() -> None:
@@ -76,3 +83,41 @@ def test_failed_transcription_keeps_the_text_answer_working() -> None:
     assert not at.exception
     assert any("Type your answer instead" in w.value for w in at.warning)
     assert at.text_area[0].label == "Your answer" and not at.get("audio")
+
+
+def test_delivery_summary_weights_answers_by_words() -> None:
+    from src.ui.components.voice_controls import delivery_summary, describe_delivery
+
+    by_question = {
+        "q1": {
+            "words": 40,
+            "speaking_seconds": 15.0,
+            "words_per_minute": 160.0,
+            "fillers": 3,
+            "long_pauses": 1,
+        },
+        "q2": {
+            "words": 20,
+            "speaking_seconds": 15.0,
+            "words_per_minute": 80.0,
+            "fillers": 0,
+            "long_pauses": 2,
+        },
+        "q3": {"words": 0},
+    }
+
+    assert delivery_summary(by_question) == {
+        "answers": 2,
+        "words_per_minute": 120.0,  # 60 words in 30 s, not the mean of 160 and 80
+        "fillers_per_100_words": 5.0,
+        "long_pauses": 3,
+    }
+    assert delivery_summary({}) is None
+    untimed = {
+        "words": 30,
+        "words_per_minute": 150.0,
+        "timed": False,
+        "fillers": 1,
+        "top_fillers": [],
+    }
+    assert describe_delivery(untimed) == "~150 words/min · 1 filler word"

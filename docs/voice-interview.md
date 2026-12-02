@@ -1,4 +1,4 @@
-# Voice interview (Phase 5, increment 1)
+# Voice interview (Phase 5)
 
 > Talk to the interviewer instead of typing. Text stays the default and the
 > fallback (decision 16).
@@ -19,6 +19,30 @@ Every failure leaves the text box working: no microphone, provider down,
 quota exhausted, or voice disabled on the server. The toggle only appears
 when the API reports voice as enabled, and each half (listening, speaking)
 appears only when it has a working provider.
+
+## Delivery feedback (fluency)
+
+Every transcription also returns `fluency`, which is shown under the
+recorder and summed up in a "Delivery (voice answers)" section in the
+interview summary (`src/application/services/fluency.py`):
+
+| Metric | How it is measured |
+| --- | --- |
+| Pace (words/min) | Words between the first and the last word, so silence before starting and after finishing does not count. 120–160 is comfortable; tips appear below 110 and above 170. |
+| Pauses | Silences of ≥ 0.7 s between words; long pauses are ≥ 2 s, and the longest is reported. |
+| Filler words | English (um, uh, like, you know, I mean, basically…) or Turkish (ıı, şey, yani, hani, işte…) per 100 words. Phrases are matched as phrases. Tips appear above 3 and 6 per 100 words. |
+
+- **Word timings** come from faster-whisper (`word_timestamps=True`) and
+  Groq (`timestamp_granularities=["word"]`). Without timings, pauses are
+  unknown and the pace is approximate (it uses the whole audio length,
+  shown as `~`).
+- **Fillers are kept.** Whisper tends to drop disfluencies, so English
+  transcriptions use a short prompt written with fillers, a known way to
+  keep "um" and "uh" in the transcript.
+- **Feedback only.** Delivery never changes the technical score. The rubric
+  grades what was said, from the transcript, exactly as for a typed answer.
+- **Not saved.** Delivery data lives in the browser session only, like the
+  recording. Answers shorter than 8 words get no pace or ratio.
 
 ## Providers (decision 17)
 
@@ -107,7 +131,8 @@ Errors:
 ## Not in this increment
 
 - Recording storage with consent and 30-day deletion.
-- Fluency analysis: pauses, filler words, speaking rate (stretch goal).
+- Keeping delivery metrics with the interview (they are per browser
+  session today).
 - Streaming STT → LLM → TTS for lower latency.
 - An isolated, deadline-limited transcription worker, the prerequisite for
   production exposure.

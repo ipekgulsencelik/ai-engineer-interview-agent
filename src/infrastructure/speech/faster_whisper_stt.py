@@ -10,7 +10,11 @@ import io
 import threading
 from typing import Any
 
-from src.application.ports.speech import SpeechProviderError, Transcript
+from src.application.ports.speech import SpeechProviderError, TimedWord, Transcript
+
+# Whisper tends to drop disfluencies; a prompt written with fillers makes it
+# keep "um"/"uh", which the fluency analysis counts.
+FILLER_PROMPT = "Umm, let me think, uh... like, hmm. Okay, so, you know, here's my answer."
 
 
 class FasterWhisperSpeechToText:
@@ -41,8 +45,21 @@ class FasterWhisperSpeechToText:
     def transcribe(self, audio: bytes, *, filename: str, language: str | None) -> Transcript:
         model = self._load()
         try:
-            segments, info = model.transcribe(io.BytesIO(audio), language=language, vad_filter=True)
+            segments, info = model.transcribe(
+                io.BytesIO(audio),
+                language=language,
+                vad_filter=True,
+                word_timestamps=True,
+                initial_prompt=FILLER_PROMPT if language in (None, "en") else None,
+            )
+            segments = list(segments)  # the generator does the decoding
             text = " ".join(segment.text.strip() for segment in segments)
+            words = tuple(
+                TimedWord(word=w.word.strip(), start=float(w.start), end=float(w.end))
+                for segment in segments
+                for w in (getattr(segment, "words", None) or ())
+                if w.word.strip()
+            )
         except Exception as exc:  # noqa: BLE001 - decoder errors vary
             raise SpeechProviderError("Local transcription failed.") from exc
         return Transcript(
@@ -50,4 +67,5 @@ class FasterWhisperSpeechToText:
             provider=self.name,
             duration_seconds=getattr(info, "duration", None),
             language=getattr(info, "language", None),
+            words=words,
         )
