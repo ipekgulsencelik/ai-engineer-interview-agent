@@ -172,7 +172,8 @@ def interview_progress(
     graph: InterviewGraphDependency,
 ) -> InterviewProgressResponse:
     """Per-category scores across the owner's interviews and the weakest areas."""
-    progress = build_progress(_load_owned(access, graph))
+    # History is newest first; progress needs oldest first (ties included).
+    progress = build_progress(list(reversed(_load_owned(access, graph))))
     return InterviewProgressResponse(
         sessions_with_answers=progress.sessions_with_answers,
         categories=[

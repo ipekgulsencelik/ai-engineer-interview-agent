@@ -94,11 +94,13 @@ def summarize(owned: OwnedSession) -> SessionSummary:
 def build_progress(sessions: Sequence[OwnedSession], *, weakest: int = 3) -> Progress:
     """Category scores across sessions, oldest first, and the weakest areas.
 
+    Sessions are ordered by started_at; sessions with the same timestamp
+    (one-second resolution) keep their input order, so pass them oldest first.
     A session contributes to a category only if it answered questions there.
     The weakest categories are ranked by their latest score, which is what a
     spaced-repetition step should revisit first.
     """
-    ordered = sorted(sessions, key=lambda o: (o.started_at, o.session_id))
+    ordered = sorted(sessions, key=lambda o: o.started_at)  # stable
     points: dict[str, list[CategoryPoint]] = defaultdict(list)
     used = 0
     for owned in ordered:

@@ -193,7 +193,7 @@ class SQLiteInterviewOwnershipRepository:
                     SELECT session_id, issuer, tenant_id, subject_id, created_at
                     FROM interview_owners
                     WHERE issuer=? AND tenant_id=? AND subject_id=? AND state='active'
-                    ORDER BY created_at DESC, session_id
+                    ORDER BY created_at DESC, rowid DESC
                     LIMIT ?
                     """,
                     (principal.issuer, principal.tenant_id, principal.subject_id, limit),

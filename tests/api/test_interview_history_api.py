@@ -59,12 +59,8 @@ def test_history_lists_only_my_interviews_newest_first(tmp_path: Path) -> None:
 
         body = client.get(HISTORY, headers=auth(subject="alice")).json()
 
-    ids = [item["session_id"] for item in body["interviews"]]
-    assert set(ids) == {first, second}
-    assert (
-        ids.index(second) <= ids.index(first)
-        or len({i["started_at"] for i in body["interviews"]}) == 1
-    )
+    # Newest first, also when both started within the same second.
+    assert [item["session_id"] for item in body["interviews"]] == [second, first]
     latest = next(i for i in body["interviews"] if i["session_id"] == second)
     assert latest["finished"] is True and latest["answered"] == 2
     assert latest["average_score"] is not None and latest["category_scores"]
