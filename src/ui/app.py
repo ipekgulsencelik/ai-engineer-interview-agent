@@ -37,6 +37,11 @@ elif page == NavigationPage.CV_ANALYSIS:
 
     CVAnalysisPage.render()
 
+elif page == NavigationPage.PROGRESS:
+    from src.ui.pages.progress_page import ProgressPage
+
+    ProgressPage.render()
+
 elif page == NavigationPage.BENCHMARK_DASHBOARD:
     from src.ui.pages.benchmark_dashboard_page import BenchmarkDashboardPage
 

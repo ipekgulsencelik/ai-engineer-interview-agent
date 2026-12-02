@@ -66,6 +66,10 @@ class InterviewOwnershipPort(Protocol):
         self, *, session_id: str, principal: VerifiedInterviewPrincipal
     ) -> bool: ...
 
+    def active_sessions(
+        self, *, principal: VerifiedInterviewPrincipal, limit: int
+    ) -> tuple[tuple[str, int], ...]: ...
+
 
 class InterviewOwnershipService:
     """Authorization is checked *before* accessing the LangGraph checkpointer."""
@@ -99,6 +103,12 @@ class InterviewOwnershipService:
     ) -> None:
         if not self._repository.bind(session_id=session_id, principal=principal):
             raise InterviewOwnershipError("interview ownership already bound")
+
+    def owned_sessions(
+        self, *, principal: VerifiedInterviewPrincipal, limit: int
+    ) -> tuple[tuple[str, int], ...]:
+        """(session_id, created_at) of the principal's active interviews, newest first."""
+        return self._repository.active_sessions(principal=principal, limit=limit)
 
     def assert_owner(
         self, *, session_id: str, principal: VerifiedInterviewPrincipal

@@ -9,5 +9,6 @@ class NavigationPage(StrEnum):
     """
 
     INTERVIEW = "Interview"
+    PROGRESS = "My Progress"
     CV_ANALYSIS = "CV Analysis"
     BENCHMARK_DASHBOARD = "Benchmark Dashboard"

@@ -14,7 +14,12 @@ from src.api.dependencies.interview_dependencies import (
 from src.api.schemas.interview.session_schemas import (
     CategoryScore,
     EvaluationView,
+    CategoryPointView,
+    CategoryProgressView,
+    InterviewHistoryItem,
+    InterviewHistoryResponse,
     InterviewProgress,
+    InterviewProgressResponse,
     InterviewSummaryResponse,
     QuestionView,
     SelectionView,
@@ -30,12 +35,20 @@ from src.application.graph.interview_graph import (
     InterviewGraphRunner,
     InterviewNotFoundError,
 )
+from src.application.services.interview_progress import (
+    OwnedSession,
+    build_progress,
+    started_at,
+    summarize,
+)
 from src.application.services.interview_session_service import (
     InterviewSession,
     InterviewSessionError,
 )
 from src.domain.entities.question import Question
 from src.domain.results.evaluation_result import EvaluationResult
+
+HISTORY_LIMIT = 100
 
 router = APIRouter(
     prefix="/interview",
@@ -121,6 +134,84 @@ def submit_answer(
             else None
         ),
     )
+
+
+@router.get(
+    "/sessions",
+    response_model=InterviewHistoryResponse,
+)
+def list_interviews(
+    access: InterviewAccessDependency,
+    graph: InterviewGraphDependency,
+) -> InterviewHistoryResponse:
+    """The signed-in owner's interviews, newest first (Faz 4 history)."""
+    owned = _load_owned(access, graph)
+    return InterviewHistoryResponse(
+        interviews=[
+            InterviewHistoryItem(
+                session_id=s.session_id,
+                started_at=s.started_at,
+                finished=s.finished,
+                answered=s.answered,
+                max_questions=s.max_questions,
+                final_level=s.final_level,
+                average_score=s.average_score,
+                category_scores=s.category_scores,
+            )
+            for s in map(summarize, owned)
+        ]
+    )
+
+
+@router.get(
+    "/progress",
+    response_model=InterviewProgressResponse,
+)
+def interview_progress(
+    access: InterviewAccessDependency,
+    graph: InterviewGraphDependency,
+) -> InterviewProgressResponse:
+    """Per-category scores across the owner's interviews and the weakest areas."""
+    progress = build_progress(_load_owned(access, graph))
+    return InterviewProgressResponse(
+        sessions_with_answers=progress.sessions_with_answers,
+        categories=[
+            CategoryProgressView(
+                category=c.category,
+                first_score=c.first_score,
+                latest_score=c.latest_score,
+                change=c.change,
+                trend=c.trend,  # type: ignore[arg-type]
+                points=[
+                    CategoryPointView(
+                        session_id=p.session_id,
+                        started_at=p.started_at,
+                        average_score=p.average_score,
+                    )
+                    for p in c.points
+                ],
+            )
+            for c in progress.categories
+        ],
+        weakest_categories=list(progress.weakest_categories),
+    )
+
+
+def _load_owned(access, graph: InterviewGraphRunner) -> list[OwnedSession]:
+    """Owner-scoped sessions, read under the same exclusive gate as every
+    other graph operation so a concurrent deletion cannot be observed half-way."""
+    with access.operation():
+        owned = access.owned_sessions(limit=HISTORY_LIMIT)
+        sessions = []
+        for session_id, created_at in owned:
+            try:
+                session = graph.session(session_id)
+            except InterviewNotFoundError:
+                continue  # owner row without checkpoints (e.g. failed start)
+            sessions.append(
+                OwnedSession(session_id=session_id, started_at=started_at(created_at), session=session)
+            )
+    return sessions
 
 
 @router.get(

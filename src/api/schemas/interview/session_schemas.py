@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -101,3 +102,39 @@ class InterviewSummaryResponse(BaseModel):
     average_score: float | None
     categories: list[CategoryScore]
     turns: list[TurnView]
+
+
+class InterviewHistoryItem(BaseModel):
+    session_id: str
+    started_at: datetime
+    finished: bool
+    answered: int
+    max_questions: int
+    final_level: str
+    average_score: float | None
+    category_scores: dict[str, float]
+
+
+class InterviewHistoryResponse(BaseModel):
+    interviews: list[InterviewHistoryItem]
+
+
+class CategoryPointView(BaseModel):
+    session_id: str
+    started_at: datetime
+    average_score: float
+
+
+class CategoryProgressView(BaseModel):
+    category: str
+    first_score: float
+    latest_score: float
+    change: float
+    trend: Literal["improving", "declining", "steady", "single"]
+    points: list[CategoryPointView]
+
+
+class InterviewProgressResponse(BaseModel):
+    sessions_with_answers: int
+    categories: list[CategoryProgressView]
+    weakest_categories: list[str]
