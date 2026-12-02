@@ -262,6 +262,10 @@ class Settings(BaseSettings):
     # Synthesized bank questions (not candidate data); safe to delete.
     VOICE_CACHE_DIR: str = "data/app/voice-cache"
 
+    # Where the Streamlit UI finds the API (read by src/ui/constants/api_routes.py
+    # from the environment). Declared here so a `.env` holding it is valid.
+    INTERVIEW_API_URL: str = "http://127.0.0.1:8000"
+
 
     # Trusted Streamlit-server bridge from native st.login/st.user OIDC to
     # the first-party interview API bearer token. These identifiers must
