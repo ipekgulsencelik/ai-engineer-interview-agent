@@ -47,7 +47,7 @@ def test_status_port_exclusive_to_operator_namespace() -> None:
 
 
 def test_readiness_auditor_has_no_write_or_secrets_rights() -> None:
-    text = (ROOT / "security/read-only-rbac.yaml").read_text()
+    text = (ROOT / "security/read-only-rbac.yaml").read_text(encoding="utf-8")
     sa, role, binding = list(yaml.safe_load_all(text))
     assert sa["automountServiceAccountToken"] is False
     assert role["kind"] == "Role"
@@ -99,7 +99,7 @@ def test_plugin_metric_alerts_are_bounded_and_have_missing_data_signal() -> None
     assert "InterviewPostgresBackupMetricMissing" in alerts
     assert "InterviewPostgresReplicationMetricMissing" in alerts
     assert "InterviewPostgresInsufficientStreamingReplicas" in alerts
-    text = (ROOT / "monitoring/postgres-recovery-alerts.yml").read_text()
+    text = (ROOT / "monitoring/postgres-recovery-alerts.yml").read_text(encoding="utf-8")
     assert "barman_cloud_cloudnative_pg_io_last_available_backup_timestamp" in text
     assert "barman_cloud_cloudnative_pg_io_last_failed_backup_timestamp" in text
     assert "cnpg_pg_replication_streaming_replicas" in text

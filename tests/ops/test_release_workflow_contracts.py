@@ -82,18 +82,18 @@ def test_attestation_binds_to_source_archive_not_a_mutable_tag() -> None:
 
 
 def test_container_runs_as_numeric_nonroot_and_excludes_secrets() -> None:
-    dockerfile = (ROOT / "Dockerfile.release").read_text()
+    dockerfile = (ROOT / "Dockerfile.release").read_text(encoding="utf-8")
     assert "USER 10001:10001" in dockerfile
     assert "uv sync --frozen --no-dev --no-install-project" in dockerfile
     assert "HEALTHCHECK" in dockerfile
     assert "src.api.app:app" in dockerfile
-    ignore = (ROOT / ".dockerignore").read_text()
+    ignore = (ROOT / ".dockerignore").read_text(encoding="utf-8")
     for part in (
         ".env.*", "**/.env.*", ".git/", ".venv/",
         "data/chroma/", "*.pem", "*.key", "tests/",
     ):
         assert part in ignore
-    attributes = (ROOT / ".gitattributes").read_text()
+    attributes = (ROOT / ".gitattributes").read_text(encoding="utf-8")
     assert "data/chroma/" in attributes
     assert "export-ignore" in attributes
     assert "*.sh text eol=lf" in attributes
@@ -101,13 +101,13 @@ def test_container_runs_as_numeric_nonroot_and_excludes_secrets() -> None:
 
 def test_dependabot_targets_uv_lockfile_and_immutable_review_paths() -> None:
     deps = yaml.safe_load(
-        (ROOT / ".github/dependabot.yml").read_text()
+        (ROOT / ".github/dependabot.yml").read_text(encoding="utf-8")
     )
     assert deps["version"] == 2
     assert {
         item["package-ecosystem"] for item in deps["updates"]
     } == {"uv", "docker", "github-actions"}
-    owners = (ROOT / ".github/CODEOWNERS").read_text()
+    owners = (ROOT / ".github/CODEOWNERS").read_text(encoding="utf-8")
     assert "/.github/workflows/" in owners
     assert "/Dockerfile.release" in owners
     assert "/ops/postgres-ha/" in owners

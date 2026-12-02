@@ -37,11 +37,11 @@ def test_writes_weights_and_history_and_reports(tmp_path: Path, capsys) -> None:
 
     assert main(["--dir", str(tmp_path)], now=NOW) == 0
 
-    weights = json.loads((tmp_path / "question_weights.json").read_text())
+    weights = json.loads((tmp_path / "question_weights.json").read_text(encoding="utf-8"))
     assert weights["posting_count"] == 2
     assert weights["categories"]["rag"]["weight"] == 1.0
     assert weights["categories"]["langchain_agents"]["weight"] == 0.5
-    history = json.loads((tmp_path / "job_trends_history.json").read_text())
+    history = json.loads((tmp_path / "job_trends_history.json").read_text(encoding="utf-8"))
     assert len(history) == 1 and history[0]["rates"]["rag"] == 1.0
     assert "Analysed 2 postings" in capsys.readouterr().out
 
