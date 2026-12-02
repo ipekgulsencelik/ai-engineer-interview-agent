@@ -25,6 +25,7 @@ from pydantic import BaseModel
 from src.api.dependencies.interview_dependencies import ServiceContainerDependency
 from src.api.security.candidate_identity import get_candidate_identity
 from src.application.ports.speech import SpeechUnavailableError
+from src.application.services.fluency import analyze_fluency
 from src.application.services.voice_service import (
     MAX_AUDIO_BYTES,
     InvalidAudioError,
@@ -39,11 +40,34 @@ router = APIRouter(
 _LANGUAGES = {"en", "tr"}
 
 
+class FillerCount(BaseModel):
+    word: str
+    count: int
+
+
+class FluencyView(BaseModel):
+    """Delivery feedback; it never changes the answer's technical score."""
+
+    words: int
+    speaking_seconds: float | None
+    words_per_minute: float | None
+    pauses: int
+    long_pauses: int
+    longest_pause_seconds: float | None
+    fillers: int
+    fillers_per_100_words: float | None
+    top_fillers: list[FillerCount]
+    # False when the provider gave no word timings (pauses unknown, rate approximate).
+    timed: bool
+    tips: list[str]
+
+
 class TranscriptionResponse(BaseModel):
     text: str
     provider: str
     duration_seconds: float | None = None
     language: str | None = None
+    fluency: FluencyView
 
 
 class VoiceStatusResponse(BaseModel):
@@ -107,11 +131,25 @@ async def transcribe(
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
     if not transcript.text:
         raise HTTPException(422, "No speech was recognized; try again or type your answer.")
+    fluency = analyze_fluency(transcript)
     return TranscriptionResponse(
         text=transcript.text,
         provider=transcript.provider,
         duration_seconds=transcript.duration_seconds,
         language=transcript.language,
+        fluency=FluencyView(
+            words=fluency.words,
+            speaking_seconds=fluency.speaking_seconds,
+            words_per_minute=fluency.words_per_minute,
+            pauses=fluency.pauses,
+            long_pauses=fluency.long_pauses,
+            longest_pause_seconds=fluency.longest_pause_seconds,
+            fillers=fluency.fillers,
+            fillers_per_100_words=fluency.fillers_per_100_words,
+            top_fillers=[FillerCount(word=w, count=c) for w, c in fluency.top_fillers],
+            timed=fluency.timed,
+            tips=list(fluency.tips),
+        ),
     )
 
 

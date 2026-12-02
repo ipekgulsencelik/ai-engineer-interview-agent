@@ -5,7 +5,11 @@ from typing import Any
 import streamlit as st
 
 from src.ui.components.interview_report_view import render_report
-from src.ui.components.voice_controls import answer_key, render_voice_controls
+from src.ui.components.voice_controls import (
+    answer_key,
+    render_delivery_summary,
+    render_voice_controls,
+)
 
 from src.ui.components.market_notice import load_market, render_market_notice
 from src.ui.exceptions.api_client_error import APIClientError
@@ -27,11 +31,13 @@ def _state() -> dict[str, Any]:
 
 def _reset() -> None:
     st.session_state[STATE_KEY] = {}
+    st.session_state.pop("voice_fluency", None)  # delivery is per interview
     st.query_params.pop(QUERY_KEY, None)
 
 
 def begin_interview(started: dict[str, Any]) -> None:
     """Store a newly started interview in the session and in the URL."""
+    st.session_state.pop("voice_fluency", None)  # delivery is per interview
     st.session_state[STATE_KEY] = {
         "session_id": started["session_id"],
         "question": started["question"],
@@ -254,6 +260,7 @@ class InterviewPage:
             render_report(report)
         else:
             InterviewPage._render_category_bars(summary["categories"])
+        render_delivery_summary()
 
         with st.expander("All answers"):
             for i, turn in enumerate(summary["turns"], start=1):

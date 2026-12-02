@@ -62,12 +62,15 @@ def test_spoken_answer_is_transcribed_and_submitted_as_text(tmp_path: Path) -> N
             f"{BASE}/{started['session_id']}/answers", json={"answer": transcript["text"]}, headers=auth()
         )
 
+    fluency = transcript.pop("fluency")
     assert transcript == {
         "text": "retrieval grounds the answer",
         "provider": "fake_stt",
         "duration_seconds": 0.2,
         "language": "en",
     }
+    assert fluency["words"] == 4 and fluency["timed"] is False
+    assert fluency["words_per_minute"] is None  # too short to rate
     assert answered.status_code == 200
 
 
@@ -174,3 +177,28 @@ def test_voice_workloads_are_admission_controlled() -> None:
     assert _workload("GET", "/api/v1/voice/questions/a/b/speech") is None
     assert _workload("POST", "/api/v1/voice/questions/rag_mid_001/speech") is None
     assert _workload("GET", "/api/v1/voice/status") is None
+
+
+def test_transcription_reports_delivery_from_word_timings(tmp_path: Path) -> None:
+    from src.application.ports.speech import TimedWord, Transcript
+
+    class TimedSTT(FakeSTT):
+        def transcribe(self, audio, *, filename, language):
+            text = "Um RAG uh retrieves relevant chunks and like grounds the generated answer in them"
+            words = []
+            t = 0.0
+            for i, word in enumerate(text.split()):
+                t += 2.5 if i == 7 else 0.0  # one long pause
+                words.append(TimedWord(word=word, start=t, end=t + 0.4))
+                t += 0.4
+            return Transcript(text=text, provider="timed", language="en", words=tuple(words))
+
+    with voice_app(tmp_path, stt=(TimedSTT(),)) as client:
+        body = client.post(f"{VOICE}/transcriptions", **upload(wav_bytes()), headers=auth()).json()
+
+    fluency = body["fluency"]
+    assert fluency["timed"] is True and fluency["words"] == 14
+    assert fluency["pauses"] == fluency["long_pauses"] == 1 and fluency["longest_pause_seconds"] == 2.5
+    assert fluency["fillers"] == 3
+    assert {f["word"] for f in fluency["top_fillers"]} == {"um", "uh", "like"}
+    assert any("filler words" in tip for tip in fluency["tips"])

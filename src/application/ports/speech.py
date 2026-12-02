@@ -15,12 +15,21 @@ class SpeechUnavailableError(RuntimeError):
 
 
 @dataclass(frozen=True, slots=True)
+class TimedWord:
+    word: str
+    start: float  # seconds from the start of the audio
+    end: float
+
+
+@dataclass(frozen=True, slots=True)
 class Transcript:
     text: str
     provider: str
     # Seconds of audio, when the provider reports it.
     duration_seconds: float | None = None
     language: str | None = None
+    # Word timings, when the provider reports them (fluency analysis).
+    words: tuple[TimedWord, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
