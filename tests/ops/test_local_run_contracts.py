@@ -23,7 +23,7 @@ def example_keys() -> dict[str, str]:
 
 def test_env_example_lists_every_setting_and_nothing_else() -> None:
     keys = set(example_keys())
-    fields = set(Settings.model_fields) - {"APP_NAME", "QUESTION_DATA_PATH"}
+    fields = set(Settings.model_fields)
 
     assert fields - keys == set(), "add these settings to .env.example"
     # Settings forbids unknown keys: one would stop the API from starting.
@@ -59,7 +59,7 @@ def test_compose_runs_api_and_ui_with_persistent_state() -> None:
     compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))
     api, ui = compose["services"]["api"], compose["services"]["ui"]
 
-    assert {"8000:8000", "8501:8501"} <= set(api["ports"]) and "ports" not in ui
+    assert {"127.0.0.1:8000:8000", "127.0.0.1:8501:8501"} <= set(api["ports"]) and "ports" not in ui
     # Loopback inside the API's namespace: accepted by the OIDC bearer bridge,
     # which refuses plaintext non-loopback targets when sign-in is on.
     assert ui["network_mode"] == "service:api"
