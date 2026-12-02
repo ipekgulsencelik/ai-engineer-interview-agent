@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import secrets
 from collections import defaultdict
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, Response, status
 
@@ -22,6 +23,8 @@ from src.api.schemas.interview.session_schemas import (
     InterviewProgressResponse,
     InterviewSummaryResponse,
     QuestionView,
+    ReviewItemView,
+    ReviewPlanResponse,
     SelectionView,
     StartInterviewRequest,
     StartInterviewResponse,
@@ -41,6 +44,10 @@ from src.application.services.interview_progress import (
     started_at,
     summarize,
 )
+from src.application.services.spaced_repetition import (
+    ReviewItem,
+    build_review_plan,
+)
 from src.application.services.interview_session_service import (
     InterviewSession,
     InterviewSessionError,
@@ -49,6 +56,9 @@ from src.domain.entities.question import Question
 from src.domain.results.evaluation_result import EvaluationResult
 
 HISTORY_LIMIT = 100
+# The review schedule needs the oldest weak attempts too, so it does not share
+# the history display limit; it reads up to the ownership repository maximum.
+REVIEW_SESSION_LIMIT = 500
 
 router = APIRouter(
     prefix="/interview",
@@ -68,6 +78,18 @@ def start_interview(
     market_source: MarketSourceDependency,
 ) -> StartInterviewResponse:
     """Start an adaptive interview (a LangGraph thread) and return its first question."""
+    review_ids: list[str] = []
+    if request.review_due:
+        # Server-side schedule only: the client cannot choose arbitrary ids.
+        plan = build_review_plan(
+            list(reversed(_load_owned(access, graph, limit=REVIEW_SESSION_LIMIT))),
+            now=_now(),
+        )
+        review_ids = [item.question_id for item in plan.due][: request.max_questions]
+        if not review_ids:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, "No questions are due for review."
+            )
     session_id = secrets.token_urlsafe(16)
     # Bind first: a storage failure cannot leave an unowned graph containing
     # candidate data. Failed graph starts may leave a harmless reserved id.
@@ -80,6 +102,7 @@ def start_interview(
                 cv_skills=request.cv_skills,
                 focus_categories=request.focus_categories,
                 max_questions=request.max_questions,
+                review_question_ids=review_ids,
             )
         except InterviewSessionError as exc:
             raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
@@ -89,9 +112,8 @@ def start_interview(
     return StartInterviewResponse(
         session_id=session_id,
         progress=_progress(step.session),
-        question=_question_view(
-            step.next_question,
-            selection=_selection(graph, step.session, step.next_question, market_source),
+        question=_live_question_view(
+            graph, step.session, step.next_question, market_source
         ),
     )
 
@@ -126,10 +148,7 @@ def submit_answer(
         level_after=step.level_after or str(step.session.current_level),
         progress=_progress(step.session),
         next_question=(
-            _question_view(
-                step.next_question,
-                selection=_selection(graph, step.session, step.next_question, market_source),
-            )
+            _live_question_view(graph, step.session, step.next_question, market_source)
             if step.next_question
             else None
         ),
@@ -198,11 +217,53 @@ def interview_progress(
     )
 
 
-def _load_owned(access, graph: InterviewGraphRunner) -> list[OwnedSession]:
+@router.get(
+    "/reviews",
+    response_model=ReviewPlanResponse,
+)
+def interview_reviews(
+    access: InterviewAccessDependency,
+    graph: InterviewGraphDependency,
+) -> ReviewPlanResponse:
+    """Spaced repetition: questions the owner struggled with that are due again."""
+    now = _now()
+    plan = build_review_plan(
+        list(reversed(_load_owned(access, graph, limit=REVIEW_SESSION_LIMIT))), now=now
+    )
+    return ReviewPlanResponse(
+        now=now,
+        due=[_review_view(item) for item in plan.due],
+        upcoming=[_review_view(item) for item in plan.upcoming],
+        graduated=plan.graduated,
+        next_due_at=plan.next_due_at,
+    )
+
+
+def _review_view(item: ReviewItem) -> ReviewItemView:
+    return ReviewItemView(
+        question_id=item.question_id,
+        category=item.category,
+        question=item.question,
+        last_score=item.last.score,
+        last_answered_at=item.last.answered_at,
+        attempts=len(item.attempts),
+        streak=item.streak,
+        due_at=item.due_at,
+    )
+
+
+def _now() -> datetime:
+    """Seam for tests: the review schedule depends on the current time."""
+    return datetime.now(UTC)
+
+
+def _load_owned(
+    access, graph: InterviewGraphRunner, *, limit: int | None = None
+) -> list[OwnedSession]:
     """Owner-scoped sessions, read under the same exclusive gate as every
     other graph operation so a concurrent deletion cannot be observed half-way."""
     with access.operation():
-        owned = access.owned_sessions(limit=HISTORY_LIMIT)
+        owned = access.owned_sessions(limit=limit or HISTORY_LIMIT)
         sessions = []
         for session_id, created_at in owned:
             try:
@@ -210,7 +271,11 @@ def _load_owned(access, graph: InterviewGraphRunner) -> list[OwnedSession]:
             except InterviewNotFoundError:
                 continue  # owner row without checkpoints (e.g. failed start)
             sessions.append(
-                OwnedSession(session_id=session_id, started_at=started_at(created_at), session=session)
+                OwnedSession(
+                    session_id=session_id,
+                    started_at=started_at(created_at),
+                    session=session,
+                )
             )
     return sessions
 
@@ -245,7 +310,7 @@ def get_interview(
         session_id=session_id,
         progress=_progress(session),
         current_question=(
-            _question_view(pending, selection=_selection(graph, session, pending, market_source))
+            _live_question_view(graph, session, pending, market_source)
             if pending
             else None
         ),
@@ -298,6 +363,7 @@ def delete_interview(
             ) from exc
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
+
 def _progress(session: InterviewSession) -> InterviewProgress:
     return InterviewProgress(
         current_level=str(session.current_level),
@@ -314,7 +380,9 @@ def _selection(
     market_source: str,
 ) -> SelectionView | None:
     breakdown = graph.service.explain(session, question)
-    if not all(hasattr(breakdown, f) for f in ("market", "cv_gap", "level_fit", "final_score")):
+    if not all(
+        hasattr(breakdown, f) for f in ("market", "cv_gap", "level_fit", "final_score")
+    ):
         return None
     return SelectionView(
         market=breakdown.market,
@@ -325,7 +393,24 @@ def _selection(
     )
 
 
-def _question_view(question: Question, *, selection: SelectionView | None = None) -> QuestionView:
+def _live_question_view(
+    graph: InterviewGraphRunner,
+    session: InterviewSession,
+    question: Question,
+    market_source: str,
+) -> QuestionView:
+    """The current question; a scheduled review is not explained by the
+    selection formula, because it was not chosen by it."""
+    if question.id in session.review_question_ids:
+        return _question_view(question, review=True)
+    return _question_view(
+        question, selection=_selection(graph, session, question, market_source)
+    )
+
+
+def _question_view(
+    question: Question, *, selection: SelectionView | None = None, review: bool = False
+) -> QuestionView:
     return QuestionView(
         id=question.id,
         text=question.text,
@@ -334,6 +419,7 @@ def _question_view(question: Question, *, selection: SelectionView | None = None
         question_type=str(question.question_type),
         difficulty=question.difficulty,
         selection=selection,
+        review=review,
     )
 
 

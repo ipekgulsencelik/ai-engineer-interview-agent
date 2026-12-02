@@ -142,7 +142,12 @@ class InterviewPage:
         question = state["question"]
         st.caption(f"{question['level']} · {question['category']} · {question['question_type']}")
         st.subheader(question["text"])
-        if question.get("selection"):
+        if question.get("review"):
+            st.caption(
+                "🔁 Review question: you scored below 7/10 on it before, "
+                "so spaced repetition brings it back."
+            )
+        elif question.get("selection"):
             st.caption(InterviewPage._why(question["selection"]))
 
         with st.form(f"answer_{question['id']}", clear_on_submit=True):

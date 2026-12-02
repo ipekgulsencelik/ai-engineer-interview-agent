@@ -43,6 +43,8 @@ def _app_on(folder: Path, *, secure: bool) -> TestClient:
         ("GET", "/api/v1/interview/sessions", True),
         ("GET", "/api/v1/interview/progress", True),
         ("POST", "/api/v1/interview/progress", False),
+        ("GET", "/api/v1/interview/reviews", True),
+        ("POST", "/api/v1/interview/reviews", False),
         ("DELETE", "/api/v1/interview/sessions", False),
         ("GET", "/api/v1/interview/sessions/", False),
         ("GET", "/api/v1/interview/progress/extra", False),
@@ -119,7 +121,11 @@ def test_production_denies_unowned_routes_and_allows_owner_workflow(
         ).status_code == 200
 
         # History and progress are reachable, but only with a verified owner.
-        for path in ("/api/v1/interview/sessions", "/api/v1/interview/progress"):
+        for path in (
+            "/api/v1/interview/sessions",
+            "/api/v1/interview/progress",
+            "/api/v1/interview/reviews",
+        ):
             assert client.get(path).status_code == 401
             assert client.get(path, headers=auth()).status_code == 200
         mine = client.get("/api/v1/interview/sessions", headers=auth()).json()

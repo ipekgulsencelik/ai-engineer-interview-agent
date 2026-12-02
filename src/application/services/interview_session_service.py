@@ -78,6 +78,9 @@ class InterviewSession:
     # two consecutive jumps.
     scores_at_level: tuple[float, ...] = ()
     pending_question: Question | None = None
+    # Spaced repetition: questions to ask again, in this order, before the
+    # adaptive selection takes over. Unknown ids are skipped.
+    review_question_ids: tuple[str, ...] = ()
 
     @property
     def asked_question_ids(self) -> frozenset[str]:
@@ -138,9 +141,13 @@ class InterviewSessionService:
         cv_skills: Sequence[str] = (),
         focus_categories: Sequence[str] = (),
         max_questions: int = DEFAULT_MAX_QUESTIONS,
+        review_question_ids: Sequence[str] = (),
     ) -> InterviewSession:
         if max_questions < 1:
             raise InterviewSessionError("max_questions must be at least 1.")
+        reviews = tuple(dict.fromkeys(q for q in review_question_ids if q))
+        if len(reviews) > max_questions:
+            raise InterviewSessionError("More review questions than max_questions.")
         return InterviewSession(
             current_level=Level(str(starting_level).upper()),
             cv_skills=tuple(skill.strip().lower() for skill in cv_skills if skill.strip()),
@@ -150,6 +157,7 @@ class InterviewSessionService:
                 if category.strip()
             ),
             max_questions=max_questions,
+            review_question_ids=reviews,
         )
 
     def next_question(self, session: InterviewSession) -> tuple[InterviewSession, Question]:
@@ -157,6 +165,10 @@ class InterviewSessionService:
             return session, session.pending_question
         if session.is_finished:
             raise InterviewSessionError("Interview is finished.")
+
+        review = self._next_review(session)
+        if review is not None:
+            return replace(session, pending_question=review), review
 
         context = session.scoring_context()
         candidates = self._candidates(session=session, context=context)
@@ -217,6 +229,21 @@ class InterviewSessionService:
         return AnswerOutcome(session=next_session, turn=turn)
 
     # ------------------------------------------------------------------
+
+    def _next_review(self, session: InterviewSession) -> Question | None:
+        """The first scheduled review question not yet asked in this session.
+
+        Reviews bypass the level and category rules: the point is to ask the
+        very question the candidate struggled with before.
+        """
+        asked = session.asked_question_ids
+        for question_id in session.review_question_ids:
+            if question_id in asked:
+                continue
+            question = self.question_repository.get_by_id(question_id)
+            if question is not None:
+                return question
+        return None
 
     def _candidates(self, *, session: InterviewSession, context: ScoringContext) -> list[Question]:
         """Build the candidate pool, narrowing step by step but never to empty.

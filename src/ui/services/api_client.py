@@ -7,6 +7,7 @@ from src.ui.constants.api_routes import (
     EVALUATION_ROUTE,
     CV_ANALYSIS_ROUTE,
     INTERVIEW_PROGRESS_ROUTE,
+    INTERVIEW_REVIEWS_ROUTE,
     INTERVIEW_SESSIONS_ROUTE,
     MARKET_ROUTE,
     NEXT_QUESTION_ROUTE,
@@ -73,6 +74,7 @@ class APIClient:
         cv_skills: list[str],
         max_questions: int,
         focus_categories: list[str] | None = None,
+        review_due: bool = False,
     ) -> dict[str, Any]:
         return HTTPClient.post_json(
             url=f"{BASE_API_URL}{INTERVIEW_SESSIONS_ROUTE}",
@@ -81,6 +83,7 @@ class APIClient:
                 "cv_skills": cv_skills,
                 "focus_categories": focus_categories or [],
                 "max_questions": max_questions,
+                "review_due": review_due,
             },
             timeout=NEXT_QUESTION_TIMEOUT_SECONDS,
             headers=interview_api_headers(),
@@ -150,4 +153,12 @@ class APIClient:
         return HTTPClient.get_json(
             url=f"{BASE_API_URL}{MARKET_ROUTE}",
             timeout=NEXT_QUESTION_TIMEOUT_SECONDS,
+        )
+
+    @classmethod
+    def get_reviews(cls) -> dict[str, Any]:
+        return HTTPClient.get_json(
+            url=f"{BASE_API_URL}{INTERVIEW_REVIEWS_ROUTE}",
+            timeout=NEXT_QUESTION_TIMEOUT_SECONDS,
+            headers=interview_api_headers(),
         )

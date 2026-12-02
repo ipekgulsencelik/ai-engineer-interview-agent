@@ -128,6 +128,7 @@ def session_to_dict(s: InterviewSession) -> SessionData:
         "turns": [turn_to_dict(t) for t in s.turns],
         "scores_at_level": list(s.scores_at_level),
         "pending_question": question_to_dict(s.pending_question) if s.pending_question else None,
+        "review_question_ids": list(s.review_question_ids),
     }
 
 
@@ -142,4 +143,6 @@ def session_from_dict(d: SessionData) -> InterviewSession:
         turns=tuple(turn_from_dict(t) for t in d["turns"]),
         scores_at_level=tuple(d["scores_at_level"]),
         pending_question=question_from_dict(d["pending_question"]) if d["pending_question"] else None,
+        # Optional: checkpoints written before spaced repetition have no reviews.
+        review_question_ids=tuple(d.get("review_question_ids", ())),
     )

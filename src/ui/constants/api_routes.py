@@ -31,3 +31,7 @@ MARKET_ROUTE: Final[str] = (
 INTERVIEW_PROGRESS_ROUTE: Final[str] = (
     "/api/v1/interview/progress"
 )
+
+INTERVIEW_REVIEWS_ROUTE: Final[str] = (
+    "/api/v1/interview/reviews"
+)
