@@ -24,10 +24,11 @@ services:
     <<: *app
     container_name: ai-interview-api
     ports:
-      - "8000:8000"
+      # Local demo must never publish unauthenticated API to LAN by default.
+      - "127.0.0.1:8000:8000"
       # The UI shares this service's network (see `ui`), so its port is
       # published here.
-      - "8501:8501"
+      - "127.0.0.1:8501:8501"
     volumes:
       # Interviews, owners, voice cache: survive container rebuilds.
       - app-data:/app/data/app
