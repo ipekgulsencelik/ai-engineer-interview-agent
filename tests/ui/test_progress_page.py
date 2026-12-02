@@ -154,3 +154,35 @@ def test_api_failure_is_reported() -> None:
 
     assert not at.exception
     assert any("Could not load" in e.value for e in at.error)
+
+
+def test_chart_keeps_interviews_started_in_the_same_minute_apart() -> None:
+    from src.ui.pages.progress_page import chart_data
+
+    same_minute = "2026-11-01T10:00"
+    history = [  # API order: newest first
+        {"session_id": "b", "started_at": same_minute + ":40Z"},
+        {"session_id": "a", "started_at": same_minute + ":05Z"},
+    ]
+    progress = {
+        "categories": [
+            {
+                "category": "rag",
+                "points": [
+                    {"session_id": "a", "average_score": 2.0},
+                    {"session_id": "b", "average_score": 8.0},
+                ],
+            },
+            {
+                "category": "mlops",
+                "points": [{"session_id": "b", "average_score": 5.0}],
+            },
+        ]
+    }
+
+    data, labels = chart_data(progress, history)
+
+    assert labels == ["MLOps", "RAG"]
+    assert data["interview"] == ["01 · 2026-11-01 10:00", "02 · 2026-11-01 10:00"]
+    assert data["RAG"] == [2.0, 8.0]
+    assert data["MLOps"] == [None, 5.0]

@@ -25,6 +25,33 @@ def _label(category: str) -> str:
     return CATEGORY_LABELS.get(category, category.replace("_", " "))
 
 
+def chart_data(
+    progress: dict[str, Any], history: list[dict[str, Any]]
+) -> tuple[dict[str, list[Any]], list[str]]:
+    """Chart columns: one row per interview, one column per category.
+
+    Rows are keyed by session_id, so two interviews started in the same minute
+    never share a row. A category an interview did not ask stays empty. Order
+    follows the API history (newest first, ties by creation), reversed.
+    """
+    scores: dict[str, dict[str, float]] = {}
+    for category in progress["categories"]:
+        for point in category["points"]:
+            row = scores.setdefault(point["session_id"], {})
+            row[_label(category["category"])] = point["average_score"]
+    ordered = [h for h in reversed(history) if h["session_id"] in scores]
+    # Zero-padded index keeps the axis in time order and the labels unique.
+    x = [
+        f"{i:02d} · {h['started_at'][:16].replace('T', ' ')}"
+        for i, h in enumerate(ordered, start=1)
+    ]
+    labels = sorted({label for row in scores.values() for label in row})
+    columns: dict[str, list[Any]] = {"interview": x}
+    for label in labels:
+        columns[label] = [scores[h["session_id"]].get(label) for h in ordered]
+    return columns, labels
+
+
 class ProgressPage:
     """Past interviews and per-category progress for the signed-in user."""
 
@@ -54,7 +81,7 @@ class ProgressPage:
 
         ProgressPage._render_overview(history, progress)
         if progress["categories"]:
-            ProgressPage._render_chart(progress)
+            ProgressPage._render_chart(progress, history)
             ProgressPage._render_trends(progress)
         ProgressPage._render_history(history)
 
@@ -85,22 +112,9 @@ class ProgressPage:
                 )
 
     @staticmethod
-    def _render_chart(progress: dict[str, Any]) -> None:
+    def _render_chart(progress: dict[str, Any], history: list[dict[str, Any]]) -> None:
         st.subheader("Scores over time")
-        # One column per category; sessions without that category stay empty.
-        sessions: dict[str, dict[str, float]] = {}
-        for category in progress["categories"]:
-            for point in category["points"]:
-                row = sessions.setdefault(
-                    point["started_at"][:16].replace("T", " "), {}
-                )
-                row[_label(category["category"])] = point["average_score"]
-        dates = sorted(sessions)
-        labels = sorted({label for row in sessions.values() for label in row})
-        data = {
-            "interview": dates,
-            **{label: [sessions[d].get(label) for d in dates] for label in labels},
-        }
+        data, labels = chart_data(progress, history)
         st.line_chart(data, x="interview", y=labels, y_label="score (0-10)")
 
     @staticmethod
