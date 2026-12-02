@@ -23,6 +23,12 @@ A Leitner-style schedule over every question the user has answered
 Questions that never scored below 7 are not scheduled. Due items are ordered
 by lowest last score, then by how long they have been due.
 
+The schedule reads up to the owner's newest **500** interviews (the ownership
+repository maximum, `REVIEW_SESSION_LIMIT`), independent of the 100-interview
+history display limit. A question whose every attempt is older than that
+window drops out of the deck. Keeping review state in its own table would
+remove this bound; it is not needed at the current scale.
+
 The time of an attempt is the start time of its interview: the ownership
 record's `created_at`, with one-second resolution. Interviews started in the
 same second are ordered by insertion.

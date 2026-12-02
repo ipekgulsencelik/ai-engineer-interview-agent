@@ -135,3 +135,29 @@ def test_reviews_are_not_offered_in_the_unauthenticated_demo(tmp_path: Path) -> 
         assert client.post(BASE, json={"review_due": True}).status_code == 404
         # Ordinary demo interviews still work.
         assert client.post(BASE, json={"max_questions": 2}).status_code == 201
+
+
+def test_review_schedule_is_not_cut_by_the_history_display_limit(
+    tmp_path: Path, clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(routes, "HISTORY_LIMIT", 1)
+    with app_on(tmp_path) as client:
+        old = run_interview(client, auth(), answers=["no idea"])
+        (old_turn,) = asked(client, old, auth())
+        client.post(
+            BASE, json={"max_questions": 2}, headers=auth()
+        )  # newer, unanswered
+        clock(1.01)
+
+        history = client.get(BASE, headers=auth()).json()["interviews"]
+        plan = client.get(REVIEWS, headers=auth()).json()
+        started = client.post(
+            BASE, json={"review_due": True, "max_questions": 1}, headers=auth()
+        )
+
+    assert (
+        len(history) == 1 and history[0]["session_id"] != old
+    )  # display limit applies
+    assert [i["question_id"] for i in plan["due"]] == [old_turn["question"]["id"]]
+    assert started.status_code == 201
+    assert started.json()["question"]["id"] == old_turn["question"]["id"]

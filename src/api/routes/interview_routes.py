@@ -56,6 +56,9 @@ from src.domain.entities.question import Question
 from src.domain.results.evaluation_result import EvaluationResult
 
 HISTORY_LIMIT = 100
+# The review schedule needs the oldest weak attempts too, so it does not share
+# the history display limit; it reads up to the ownership repository maximum.
+REVIEW_SESSION_LIMIT = 500
 
 router = APIRouter(
     prefix="/interview",
@@ -78,10 +81,15 @@ def start_interview(
     review_ids: list[str] = []
     if request.review_due:
         # Server-side schedule only: the client cannot choose arbitrary ids.
-        plan = build_review_plan(list(reversed(_load_owned(access, graph))), now=_now())
+        plan = build_review_plan(
+            list(reversed(_load_owned(access, graph, limit=REVIEW_SESSION_LIMIT))),
+            now=_now(),
+        )
         review_ids = [item.question_id for item in plan.due][: request.max_questions]
         if not review_ids:
-            raise HTTPException(status.HTTP_409_CONFLICT, "No questions are due for review.")
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, "No questions are due for review."
+            )
     session_id = secrets.token_urlsafe(16)
     # Bind first: a storage failure cannot leave an unowned graph containing
     # candidate data. Failed graph starts may leave a harmless reserved id.
@@ -104,7 +112,9 @@ def start_interview(
     return StartInterviewResponse(
         session_id=session_id,
         progress=_progress(step.session),
-        question=_live_question_view(graph, step.session, step.next_question, market_source),
+        question=_live_question_view(
+            graph, step.session, step.next_question, market_source
+        ),
     )
 
 
@@ -217,7 +227,9 @@ def interview_reviews(
 ) -> ReviewPlanResponse:
     """Spaced repetition: questions the owner struggled with that are due again."""
     now = _now()
-    plan = build_review_plan(list(reversed(_load_owned(access, graph))), now=now)
+    plan = build_review_plan(
+        list(reversed(_load_owned(access, graph, limit=REVIEW_SESSION_LIMIT))), now=now
+    )
     return ReviewPlanResponse(
         now=now,
         due=[_review_view(item) for item in plan.due],
@@ -245,11 +257,13 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def _load_owned(access, graph: InterviewGraphRunner) -> list[OwnedSession]:
+def _load_owned(
+    access, graph: InterviewGraphRunner, *, limit: int | None = None
+) -> list[OwnedSession]:
     """Owner-scoped sessions, read under the same exclusive gate as every
     other graph operation so a concurrent deletion cannot be observed half-way."""
     with access.operation():
-        owned = access.owned_sessions(limit=HISTORY_LIMIT)
+        owned = access.owned_sessions(limit=limit or HISTORY_LIMIT)
         sessions = []
         for session_id, created_at in owned:
             try:
@@ -257,7 +271,11 @@ def _load_owned(access, graph: InterviewGraphRunner) -> list[OwnedSession]:
             except InterviewNotFoundError:
                 continue  # owner row without checkpoints (e.g. failed start)
             sessions.append(
-                OwnedSession(session_id=session_id, started_at=started_at(created_at), session=session)
+                OwnedSession(
+                    session_id=session_id,
+                    started_at=started_at(created_at),
+                    session=session,
+                )
             )
     return sessions
 
@@ -345,6 +363,7 @@ def delete_interview(
             ) from exc
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
+
 def _progress(session: InterviewSession) -> InterviewProgress:
     return InterviewProgress(
         current_level=str(session.current_level),
@@ -361,7 +380,9 @@ def _selection(
     market_source: str,
 ) -> SelectionView | None:
     breakdown = graph.service.explain(session, question)
-    if not all(hasattr(breakdown, f) for f in ("market", "cv_gap", "level_fit", "final_score")):
+    if not all(
+        hasattr(breakdown, f) for f in ("market", "cv_gap", "level_fit", "final_score")
+    ):
         return None
     return SelectionView(
         market=breakdown.market,
@@ -382,7 +403,9 @@ def _live_question_view(
     selection formula, because it was not chosen by it."""
     if question.id in session.review_question_ids:
         return _question_view(question, review=True)
-    return _question_view(question, selection=_selection(graph, session, question, market_source))
+    return _question_view(
+        question, selection=_selection(graph, session, question, market_source)
+    )
 
 
 def _question_view(
