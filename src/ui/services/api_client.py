@@ -6,6 +6,7 @@ from src.ui.constants.api_routes import (
     BASE_API_URL,
     EVALUATION_ROUTE,
     CV_ANALYSIS_ROUTE,
+    INTERVIEW_PROGRESS_ROUTE,
     INTERVIEW_SESSIONS_ROUTE,
     MARKET_ROUTE,
     NEXT_QUESTION_ROUTE,
@@ -107,6 +108,22 @@ class APIClient:
     ) -> dict[str, Any]:
         return HTTPClient.get_json(
             url=f"{BASE_API_URL}{INTERVIEW_SESSIONS_ROUTE}/{session_id}",
+            timeout=NEXT_QUESTION_TIMEOUT_SECONDS,
+            headers=interview_api_headers(),
+        )
+
+    @classmethod
+    def list_interviews(cls) -> dict[str, Any]:
+        return HTTPClient.get_json(
+            url=f"{BASE_API_URL}{INTERVIEW_SESSIONS_ROUTE}",
+            timeout=NEXT_QUESTION_TIMEOUT_SECONDS,
+            headers=interview_api_headers(),
+        )
+
+    @classmethod
+    def get_progress(cls) -> dict[str, Any]:
+        return HTTPClient.get_json(
+            url=f"{BASE_API_URL}{INTERVIEW_PROGRESS_ROUTE}",
             timeout=NEXT_QUESTION_TIMEOUT_SECONDS,
             headers=interview_api_headers(),
         )

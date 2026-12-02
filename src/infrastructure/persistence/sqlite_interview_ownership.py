@@ -178,6 +178,33 @@ class SQLiteInterviewOwnershipRepository:
             raise InterviewOwnershipError("ownership lookup failed") from exc
         return row is not None and _matches(row, principal)
 
+    def active_sessions(
+        self, *, principal: VerifiedInterviewPrincipal, limit: int
+    ) -> tuple[tuple[str, int], ...]:
+        """The principal's active (not deleting/deleted) interviews, newest first."""
+        if not isinstance(principal, VerifiedInterviewPrincipal):
+            raise InterviewOwnershipError("invalid principal")
+        if not isinstance(limit, int) or not 1 <= limit <= 500:
+            raise InterviewOwnershipError("invalid limit")
+        try:
+            with closing(self._connect()) as conn:
+                rows = conn.execute(
+                    """
+                    SELECT session_id, issuer, tenant_id, subject_id, created_at
+                    FROM interview_owners
+                    WHERE issuer=? AND tenant_id=? AND subject_id=? AND state='active'
+                    ORDER BY created_at DESC, rowid DESC
+                    LIMIT ?
+                    """,
+                    (principal.issuer, principal.tenant_id, principal.subject_id, limit),
+                ).fetchall()
+        except sqlite3.Error as exc:
+            raise InterviewOwnershipError("ownership listing failed") from exc
+        # Same exact-match rule as is_owner(), applied to every returned row.
+        return tuple(
+            (row[0], int(row[4])) for row in rows if _matches(row[1:4], principal)
+        )
+
     def begin_delete(
         self, *, session_id: str, principal: VerifiedInterviewPrincipal
     ) -> bool:

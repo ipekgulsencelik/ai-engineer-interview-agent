@@ -19,6 +19,7 @@ NAVIGATION_LABEL: Final[str] = (
 NAVIGATION_OPTIONS: Final[list[NavigationPage]] = [
     NavigationPage.CV_ANALYSIS,
     NavigationPage.INTERVIEW,
+    NavigationPage.PROGRESS,
     NavigationPage.BENCHMARK_DASHBOARD,
 ]
 

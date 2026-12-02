@@ -72,6 +72,18 @@ class InterviewAccessContext:
             ) from exc
 
 
+    def owned_sessions(self, *, limit: int) -> tuple[tuple[str, int], ...]:
+        """The signed-in owner's interviews. History is never offered in the
+        unauthenticated local demo: without an identity there is no owner to
+        scope it to, and listing every interview would expose other people's."""
+        if self.principal is None or self.ownership is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Interview history requires sign-in.",
+            )
+        return self.ownership.owned_sessions(principal=self.principal, limit=limit)
+
+
 def get_interview_access(
     request: Request,
     container: ServiceContainerDependency,

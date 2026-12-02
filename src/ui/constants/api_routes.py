@@ -27,3 +27,7 @@ CV_ANALYSIS_ROUTE: Final[str] = (
 MARKET_ROUTE: Final[str] = (
     "/api/v1/market"
 )
+
+INTERVIEW_PROGRESS_ROUTE: Final[str] = (
+    "/api/v1/interview/progress"
+)

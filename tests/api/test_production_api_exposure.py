@@ -40,7 +40,12 @@ def _app_on(folder: Path, *, secure: bool) -> TestClient:
         ("GET", "/api/v1/interview/sessions/abc-_123", True),
         ("POST", "/api/v1/interview/sessions/abc-_123/answers", True),
         ("DELETE", "/api/v1/interview/sessions/abc-_123", True),
-        ("GET", "/api/v1/interview/sessions", False),
+        ("GET", "/api/v1/interview/sessions", True),
+        ("GET", "/api/v1/interview/progress", True),
+        ("POST", "/api/v1/interview/progress", False),
+        ("DELETE", "/api/v1/interview/sessions", False),
+        ("GET", "/api/v1/interview/sessions/", False),
+        ("GET", "/api/v1/interview/progress/extra", False),
         ("POST", "/api/v1/interview/sessions/abc-_123", False),
         ("GET", "/api/v1/interview/sessions/id/answers", False),
         ("POST", "/api/v1/interview/sessions/id/extra", False),
@@ -112,6 +117,17 @@ def test_production_denies_unowned_routes_and_allows_owner_workflow(
             headers=auth(),
             json={"answer": "safe answer"},
         ).status_code == 200
+
+        # History and progress are reachable, but only with a verified owner.
+        for path in ("/api/v1/interview/sessions", "/api/v1/interview/progress"):
+            assert client.get(path).status_code == 401
+            assert client.get(path, headers=auth()).status_code == 200
+        mine = client.get("/api/v1/interview/sessions", headers=auth()).json()
+        others = client.get(
+            "/api/v1/interview/sessions", headers=auth(subject="other-user")
+        ).json()
+        assert [i["session_id"] for i in mine["interviews"]] == [session_id]
+        assert others["interviews"] == []
 
 
 def test_unknown_future_endpoint_is_not_implicitly_exposed(

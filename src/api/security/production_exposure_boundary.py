@@ -29,6 +29,11 @@ _OWNER_SESSION = re.compile(
 _OWNER_ANSWERS = re.compile(
     rf"^/api/v1/interview/sessions/{_SESSION_ID}/answers$"
 )
+# Phase 4 history: read-only, scoped to the verified principal by the
+# ownership repository (never lists another owner's or tenant's sessions).
+_OWNER_HISTORY = frozenset(
+    {"/api/v1/interview/sessions", "/api/v1/interview/progress"}
+)
 
 
 def production_route_allowed(method: str, path: str) -> bool:
@@ -36,6 +41,8 @@ def production_route_allowed(method: str, path: str) -> bool:
     if method == "GET" and path == "/api/v1/health/":
         return True
     if method == "POST" and path == "/api/v1/interview/sessions":
+        return True
+    if method == "GET" and path in _OWNER_HISTORY:
         return True
     if method in {"GET", "DELETE"} and _OWNER_SESSION.fullmatch(path):
         return True
