@@ -104,6 +104,31 @@ class HTTPClient:
             ) from exc
 
     @classmethod
+    def get_bytes(
+        cls,
+        *,
+        url: str,
+        timeout: int,
+        max_bytes: int,
+        headers: dict[str, str] | None = None,
+    ) -> tuple[bytes, str]:
+        """Binary GET (e.g. question audio): no redirects, bounded size."""
+        try:
+            extra: dict[str, Any] = {"allow_redirects": False, "stream": True}
+            if headers is not None:
+                extra["headers"] = headers
+            with cls._session.get(url, timeout=timeout, **extra) as response:
+                if response.status_code >= 300:
+                    raise APIClientError("API request failed.", status_code=response.status_code)
+                content = response.raw.read(max_bytes + 1, decode_content=True)
+                media_type = response.headers.get("content-type", "application/octet-stream")
+        except requests.RequestException as exc:
+            raise APIClientError("API request failed.") from exc
+        if len(content) > max_bytes:
+            raise APIClientError("API response too large.")
+        return content, media_type
+
+    @classmethod
     def post_file(
         cls,
         *,
@@ -127,10 +152,14 @@ class HTTPClient:
             )
         except requests.RequestException as exc:
             raise APIClientError("API request failed.") from exc
-        # Never replay a CV or its bearer credential to a redirect target.
-        if response.status_code >= 300:
+        # Never replay an upload or its bearer credential to a redirect target.
+        if 300 <= response.status_code < 400:
             raise APIClientError(
-                "CV analysis request failed.", status_code=response.status_code
+                "Upload request was redirected.", status_code=response.status_code
+            )
+        if response.status_code >= 400:
+            raise APIClientError(
+                _error_detail(response), status_code=response.status_code
             )
         return APIResponseValidator.validate_json_object(value=response.json())
 

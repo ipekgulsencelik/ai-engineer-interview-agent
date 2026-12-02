@@ -30,7 +30,11 @@ _PROTECTED_PREFIXES = (
     "/api/v1/cv",
     "/api/v1/evaluations",
     "/api/v1/retrieval",
+    "/api/v1/voice",
 )
+# Recorded answer audio (voice_service.MAX_AUDIO_BYTES) plus multipart framing.
+VOICE_TRANSCRIPTION_PATH = "/api/v1/voice/transcriptions"
+MAX_VOICE_MULTIPART_HTTP_BYTES = 11 * 1024 * 1024
 
 
 def is_candidate_data_route(path: str) -> bool:
@@ -101,7 +105,10 @@ class CandidateDataAuthenticationMiddleware:
             )(scope, receive, send)
             return
 
-        if route_path == "/api/v1/cv" or route_path.startswith("/api/v1/cv/"):
+        is_cv = route_path == "/api/v1/cv" or route_path.startswith("/api/v1/cv/")
+        if is_cv or route_path == VOICE_TRANSCRIPTION_PATH:
+            limit = MAX_CV_MULTIPART_HTTP_BYTES if is_cv else MAX_VOICE_MULTIPART_HTTP_BYTES
+            label = "CV" if is_cv else "Audio"
             try:
                 size = _cv_content_length(scope)
             except ValueError:
@@ -109,28 +116,28 @@ class CandidateDataAuthenticationMiddleware:
                     {"detail": "Invalid upload length."}, status_code=400
                 )(scope, receive, send)
                 return
-            if size is not None and size > MAX_CV_MULTIPART_HTTP_BYTES:
+            if size is not None and size > limit:
                 await JSONResponse(
-                    {"detail": "CV upload exceeds request size limit."},
+                    {"detail": f"{label} upload exceeds request size limit."},
                     status_code=413,
                 )(scope, receive, send)
                 return
 
             # A declared length can be absent or dishonest. Bound actual
-            # ASGI bytes before any multipart parser or CV worker is invoked.
+            # ASGI bytes before any multipart parser or worker is invoked.
             spool = open_private_cv_spool()
             try:
                 try:
-                    body_bytes = await spool_cv_body(receive, spool)
+                    body_bytes = await spool_cv_body(receive, spool, max_bytes=limit)
                 except CVRequestBodyTooLarge:
                     await JSONResponse(
-                        {"detail": "CV upload exceeds request size limit."},
+                        {"detail": f"{label} upload exceeds request size limit."},
                         status_code=413,
                     )(scope, receive, send)
                     return
                 except CVRequestBodyMalformed:
                     await JSONResponse(
-                        {"detail": "Invalid CV upload stream."},
+                        {"detail": f"Invalid {label} upload stream."},
                         status_code=400,
                     )(scope, receive, send)
                     return

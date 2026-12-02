@@ -1,11 +1,16 @@
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from src.application.ports.llm_client import LLMClient
+from src.application.ports.speech import SpeechToText, TextToSpeech
+from src.application.services.voice_service import (
+    QuestionSpeechService,
+    SpeechToTextService,
+)
 from src.config.environment import is_production_environment
 from src.config.settings import settings
 from src.infrastructure.config.app_paths import DEFAULT_QUESTION_BANK_PATH
@@ -78,6 +83,10 @@ class ServiceContainer:
         interview_ownership_db_path: Path | str | None = None,
         candidate_admission_enabled: bool | None = None,
         candidate_admission_db_path: Path | str | None = None,
+        voice_enabled: bool | None = None,
+        speech_to_text_providers: Sequence[SpeechToText] | None = None,
+        text_to_speech_providers: Sequence[TextToSpeech] | None = None,
+        voice_cache_directory: Path | str | None = _FROM_SETTINGS,
     ) -> None:
         if llm_client_factory is None and settings.GROQ_API_KEY.strip():
             llm_client_factory = _groq_client_factory
@@ -116,6 +125,12 @@ class ServiceContainer:
             if candidate_admission_db_path is None
             else candidate_admission_db_path
         )
+        self.voice_enabled = settings.VOICE_ENABLED if voice_enabled is None else voice_enabled
+        self._stt_providers = speech_to_text_providers
+        self._tts_providers = text_to_speech_providers
+        self._voice_cache_directory = (
+            settings.VOICE_CACHE_DIR if voice_cache_directory is _FROM_SETTINGS else voice_cache_directory
+        )
         if self.candidate_admission_enabled and not self.interview_auth_enabled:
             raise RuntimeError("Candidate admission requires verified authentication")
         if self.candidate_admission_enabled and (
@@ -129,6 +144,35 @@ class ServiceContainer:
             raise RuntimeError("INTERVIEW_AUTH_HMAC_KEY must be at least 32 bytes")
         if self.interview_auth_enabled and not str(self._interview_ownership_db_path).strip():
             raise RuntimeError("Interview ownership database path is required")
+
+    @cached_property
+    def speech_to_text(self) -> SpeechToTextService:
+        """Voice mode STT chain; empty when voice is off (nothing is loaded)."""
+        if not self.voice_enabled:
+            return SpeechToTextService(providers=())
+        if self._stt_providers is not None:
+            return SpeechToTextService(providers=tuple(self._stt_providers))
+        from src.infrastructure.speech.factory import speech_to_text_providers
+
+        return SpeechToTextService(providers=speech_to_text_providers(settings))
+
+    @cached_property
+    def question_speech(self) -> QuestionSpeechService:
+        """Voice mode TTS chain for bank questions, with an on-disk cache."""
+        providers: tuple[TextToSpeech, ...] = ()
+        if self.voice_enabled:
+            if self._tts_providers is not None:
+                providers = tuple(self._tts_providers)
+            else:
+                from src.infrastructure.speech.factory import text_to_speech_providers
+
+                providers = text_to_speech_providers(settings)
+        cache = str(self._voice_cache_directory or "").strip()
+        return QuestionSpeechService(
+            providers=providers,
+            question_repository=self.interview_session_service.question_repository,
+            cache_directory=Path(cache) if cache else None,
+        )
 
     @cached_property
     def candidate_admission(self):

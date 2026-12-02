@@ -1,0 +1,6 @@
+# Opt-in voice interview mode (Faz 5, decisions 16-17). Core uv.lock remains
+# unchanged; text-only mode never imports these.
+#   uv pip install -r requirements-voice.txt
+# Pin/hash-lock these for reproducible production deployments.
+faster-whisper>=1.2,<2   # local speech-to-text (primary)
+piper-tts>=1.3,<2        # offline text-to-speech (fallback); needs a voice .onnx

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import quote
 
 from src.ui.constants.api_routes import (
     BASE_API_URL,
@@ -8,6 +9,9 @@ from src.ui.constants.api_routes import (
     CV_ANALYSIS_ROUTE,
     INTERVIEW_PROGRESS_ROUTE,
     INTERVIEW_REVIEWS_ROUTE,
+    VOICE_QUESTION_SPEECH_ROUTE,
+    VOICE_STATUS_ROUTE,
+    VOICE_TRANSCRIPTIONS_ROUTE,
     INTERVIEW_SESSIONS_ROUTE,
     MARKET_ROUTE,
     NEXT_QUESTION_ROUTE,
@@ -160,5 +164,36 @@ class APIClient:
         return HTTPClient.get_json(
             url=f"{BASE_API_URL}{INTERVIEW_REVIEWS_ROUTE}",
             timeout=NEXT_QUESTION_TIMEOUT_SECONDS,
+            headers=interview_api_headers(),
+        )
+
+    # Voice mode (Faz 5) --------------------------------------------------
+
+    @classmethod
+    def get_voice_status(cls) -> dict[str, Any]:
+        return HTTPClient.get_json(
+            url=f"{BASE_API_URL}{VOICE_STATUS_ROUTE}",
+            timeout=NEXT_QUESTION_TIMEOUT_SECONDS,
+            headers=interview_api_headers(),
+        )
+
+    @classmethod
+    def transcribe_answer(cls, *, content: bytes, filename: str = "answer.wav") -> dict[str, Any]:
+        return HTTPClient.post_file(
+            url=f"{BASE_API_URL}{VOICE_TRANSCRIPTIONS_ROUTE}",
+            field="audio",
+            filename=filename,
+            content=content,
+            content_type="audio/wav",
+            timeout=EVALUATION_TIMEOUT_SECONDS,
+            headers=interview_api_headers(),
+        )
+
+    @classmethod
+    def get_question_audio(cls, *, question_id: str) -> tuple[bytes, str]:
+        return HTTPClient.get_bytes(
+            url=f"{BASE_API_URL}{VOICE_QUESTION_SPEECH_ROUTE.format(question_id=quote(question_id, safe=''))}",
+            timeout=EVALUATION_TIMEOUT_SECONDS,
+            max_bytes=5 * 1024 * 1024,
             headers=interview_api_headers(),
         )

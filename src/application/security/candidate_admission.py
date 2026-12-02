@@ -17,6 +17,8 @@ class CandidateOperation(str, Enum):
     CV = "cv"
     EVALUATION = "evaluation"
     RETRIEVAL = "retrieval"
+    VOICE_TRANSCRIPTION = "voice_transcription"
+    VOICE_SPEECH = "voice_speech"
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +49,10 @@ CANDIDATE_POLICIES: dict[CandidateOperation, CandidateAdmissionPolicy] = {
     CandidateOperation.CV: CandidateAdmissionPolicy(2, 8, 8, 40),
     CandidateOperation.EVALUATION: CandidateAdmissionPolicy(3, 12, 60, 300),
     CandidateOperation.RETRIEVAL: CandidateAdmissionPolicy(5, 20, 180, 800),
+    # One transcription per spoken answer (local Whisper or Groq quota).
+    CandidateOperation.VOICE_TRANSCRIPTION: CandidateAdmissionPolicy(2, 8, 60, 300),
+    # Question audio is cached; misses spend the TTS provider quota.
+    CandidateOperation.VOICE_SPEECH: CandidateAdmissionPolicy(4, 16, 120, 600),
 }
 
 

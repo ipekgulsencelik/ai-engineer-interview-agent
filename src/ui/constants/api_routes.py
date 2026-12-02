@@ -35,3 +35,15 @@ INTERVIEW_PROGRESS_ROUTE: Final[str] = (
 INTERVIEW_REVIEWS_ROUTE: Final[str] = (
     "/api/v1/interview/reviews"
 )
+
+VOICE_STATUS_ROUTE: Final[str] = (
+    "/api/v1/voice/status"
+)
+
+VOICE_TRANSCRIPTIONS_ROUTE: Final[str] = (
+    "/api/v1/voice/transcriptions"
+)
+
+VOICE_QUESTION_SPEECH_ROUTE: Final[str] = (
+    "/api/v1/voice/questions/{question_id}/speech"
+)

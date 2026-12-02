@@ -4,6 +4,8 @@ from typing import Any
 
 import streamlit as st
 
+from src.ui.components.voice_controls import answer_key, render_voice_controls
+
 from src.ui.components.market_notice import load_market, render_market_notice
 from src.ui.exceptions.api_client_error import APIClientError
 from src.ui.security.streamlit_interview_auth import require_interview_login
@@ -150,8 +152,10 @@ class InterviewPage:
         elif question.get("selection"):
             st.caption(InterviewPage._why(question["selection"]))
 
+        render_voice_controls(question)
+
         with st.form(f"answer_{question['id']}", clear_on_submit=True):
-            answer = st.text_area("Your answer", height=220)
+            answer = st.text_area("Your answer", height=220, key=answer_key(question["id"]))
             submitted = st.form_submit_button("Submit answer")
 
         if not submitted:
