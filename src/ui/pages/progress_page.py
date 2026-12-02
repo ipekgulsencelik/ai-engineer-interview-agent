@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 import streamlit as st
@@ -19,6 +20,15 @@ TREND_LABELS = {
     "single": "· one interview",
 }
 PRACTICE_LENGTH = 6
+MAX_REVIEW_QUESTIONS = 10
+
+
+def _plural(count: int, noun: str) -> str:
+    return f"{count} {noun}{'' if count == 1 else 's'}"
+
+
+def _parse(timestamp: str) -> datetime:
+    return datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
 
 
 def _label(category: str) -> str:
@@ -63,6 +73,7 @@ class ProgressPage:
         try:
             history = APIClient.list_interviews()["interviews"]
             progress = APIClient.get_progress()
+            reviews = APIClient.get_reviews()
         except APIClientError as exc:
             if exc.status_code == 404:
                 st.info(
@@ -80,10 +91,63 @@ class ProgressPage:
             return
 
         ProgressPage._render_overview(history, progress)
+        latest = next((h for h in history if h["average_score"] is not None), None)
+        ProgressPage._render_reviews(
+            reviews, level=latest["final_level"] if latest else "JR"
+        )
         if progress["categories"]:
             ProgressPage._render_chart(progress, history)
             ProgressPage._render_trends(progress)
         ProgressPage._render_history(history)
+
+    @staticmethod
+    def _render_reviews(reviews: dict[str, Any], *, level: str) -> None:
+        st.subheader("Spaced repetition")
+        due = reviews["due"]
+        if due:
+            st.write(
+                f"{_plural(len(due), 'question')} you found hard before: due again."
+            )
+            now = _parse(reviews["now"])
+            for item in due[:MAX_REVIEW_QUESTIONS]:
+                days = (now - _parse(item["last_answered_at"])).days
+                when = "today" if days == 0 else f"{_plural(days, 'day')} ago"
+                st.markdown(f"**{_label(item['category'])}**: {item['question']}")
+                st.caption(
+                    f"Last: {item['last_score']:.1f}/10, {when} · attempt {item['attempts'] + 1}"
+                )
+            count = min(len(due), MAX_REVIEW_QUESTIONS)
+            if st.button(f"Review {_plural(count, 'due question')}", type="primary"):
+                ProgressPage._start_review(count, level=level)
+        elif reviews["next_due_at"]:
+            st.caption(
+                f"Nothing due. Next review: {reviews['next_due_at'][:16].replace('T', ' ')} UTC "
+                f"({_plural(len(reviews['upcoming']), 'question')} scheduled)."
+            )
+        else:
+            st.caption(
+                "Nothing to review: questions you score below 7/10 come back here."
+            )
+        if reviews["graduated"]:
+            st.caption(
+                f"✓ {reviews['graduated']} reviewed question(s) mastered (3 passes in a row)."
+            )
+
+    @staticmethod
+    def _start_review(count: int, *, level: str) -> None:
+        try:
+            started = APIClient.start_interview(
+                starting_level=level,
+                cv_skills=[],
+                max_questions=count,
+                review_due=True,
+            )
+        except APIClientError as exc:
+            st.error(f"Could not start the review: {exc}")
+            return
+        begin_interview(started)
+        st.session_state[NAVIGATION_REQUEST_KEY] = NavigationPage.INTERVIEW
+        st.rerun()
 
     @staticmethod
     def _render_overview(

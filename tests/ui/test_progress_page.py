@@ -69,6 +69,27 @@ def _signed_in() -> None:
         }
     )
 
+    APIClient.get_reviews = classmethod(  # type: ignore[method-assign]
+        lambda cls: {
+            "now": "2026-11-15T10:00:00Z",
+            "due": [
+                {
+                    "question_id": "rag_mid_003",
+                    "category": "rag",
+                    "question": "How do you evaluate a RAG pipeline?",
+                    "last_score": 4.0,
+                    "last_answered_at": "2026-11-01T10:00:00Z",
+                    "attempts": 1,
+                    "streak": 0,
+                    "due_at": "2026-11-02T10:00:00Z",
+                }
+            ],
+            "upcoming": [],
+            "graduated": 2,
+            "next_due_at": None,
+        }
+    )
+
     def start(cls, **kwargs):
         import streamlit as st
 
@@ -186,3 +207,18 @@ def test_chart_keeps_interviews_started_in_the_same_minute_apart() -> None:
     assert data["interview"] == ["01 · 2026-11-01 10:00", "02 · 2026-11-01 10:00"]
     assert data["RAG"] == [2.0, 8.0]
     assert data["MLOps"] == [None, 5.0]
+
+
+def test_due_reviews_show_the_earlier_score_and_start_a_review() -> None:
+    at = AppTest.from_function(_signed_in, default_timeout=30).run()
+
+    assert any("How do you evaluate a RAG pipeline?" in m.value for m in at.markdown)
+    assert any("Last: 4.0/10, 14 days ago · attempt 2" in c.value for c in at.caption)
+    assert any("2 reviewed question(s) mastered" in c.value for c in at.caption)
+
+    next(b for b in at.button if b.label == "Review 1 due question").click().run()
+
+    assert not at.exception
+    request = at.session_state["practice_request"]
+    assert request["review_due"] is True and request["max_questions"] == 1
+    assert at.session_state["interview"]["session_id"] == "practice-1"

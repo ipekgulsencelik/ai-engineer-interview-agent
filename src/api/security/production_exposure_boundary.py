@@ -32,7 +32,11 @@ _OWNER_ANSWERS = re.compile(
 # Phase 4 history: read-only, scoped to the verified principal by the
 # ownership repository (never lists another owner's or tenant's sessions).
 _OWNER_HISTORY = frozenset(
-    {"/api/v1/interview/sessions", "/api/v1/interview/progress"}
+    {
+        "/api/v1/interview/sessions",
+        "/api/v1/interview/progress",
+        "/api/v1/interview/reviews",
+    }
 )
 
 

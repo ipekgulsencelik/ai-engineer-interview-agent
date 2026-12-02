@@ -172,6 +172,7 @@ class InterviewGraphRunner:
         cv_skills: tuple[str, ...] | list[str] = (),
         focus_categories: tuple[str, ...] | list[str] = (),
         max_questions: int = 15,
+        review_question_ids: tuple[str, ...] | list[str] = (),
     ) -> InterviewStep:
         with self._session_lock(session_id):
             session = self.service.start_session(
@@ -179,6 +180,7 @@ class InterviewGraphRunner:
                 cv_skills=cv_skills,
                 focus_categories=focus_categories,
                 max_questions=max_questions,
+                review_question_ids=review_question_ids,
             )
             self._remember(session_id)
             self._graph.invoke(

@@ -20,6 +20,11 @@ class StartInterviewRequest(BaseModel):
         "(recommended_focus_areas from /cv/analyze).",
     )
     max_questions: int = Field(default=15, ge=1, le=40)
+    review_due: bool = Field(
+        default=False,
+        description="Start with the questions due for spaced-repetition review "
+        "(GET /interview/reviews), then continue adaptively. Requires sign-in.",
+    )
 
 
 class SubmitAnswerRequest(BaseModel):
@@ -46,6 +51,8 @@ class QuestionView(BaseModel):
     question_type: str
     difficulty: int
     selection: SelectionView | None = None
+    # True when asked again by the spaced-repetition schedule.
+    review: bool = False
 
 
 class EvaluationView(BaseModel):
@@ -138,3 +145,24 @@ class InterviewProgressResponse(BaseModel):
     sessions_with_answers: int
     categories: list[CategoryProgressView]
     weakest_categories: list[str]
+
+
+class ReviewItemView(BaseModel):
+    question_id: str
+    category: str
+    question: str
+    last_score: float
+    # When the interview with the last attempt started (one-second resolution).
+    last_answered_at: datetime
+    attempts: int
+    # Consecutive passing attempts (>= 7/10) at the end of the history.
+    streak: int
+    due_at: datetime
+
+
+class ReviewPlanResponse(BaseModel):
+    now: datetime
+    due: list[ReviewItemView]
+    upcoming: list[ReviewItemView]
+    graduated: int
+    next_due_at: datetime | None
