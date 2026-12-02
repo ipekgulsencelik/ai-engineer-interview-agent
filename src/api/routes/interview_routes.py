@@ -363,8 +363,14 @@ def _market_demand(container, graph: InterviewGraphRunner) -> dict[str, MarketDe
 
 def _previous_scores(access, graph: InterviewGraphRunner, session_id: str) -> dict[str, float]:
     """Latest score per category from the owner's interviews before this one."""
-    owned = list(reversed(_load_owned(access, graph)))  # oldest first
-    position = next((i for i, o in enumerate(owned) if o.session_id == session_id), len(owned))
+    # Read as far back as the review schedule does, so older interviews
+    # still find their predecessors.
+    owned = list(reversed(_load_owned(access, graph, limit=REVIEW_SESSION_LIMIT)))  # oldest first
+    position = next((i for i, o in enumerate(owned) if o.session_id == session_id), None)
+    if position is None:
+        # Outside the loaded window: its place in time is unknown, and the
+        # loaded sessions may all be later ones. No baseline beats a wrong one.
+        return {}
     progress = build_progress(owned[:position])
     return {c.category: c.latest_score for c in progress.categories}
 

@@ -117,3 +117,19 @@ def test_report_uses_job_postings_and_their_skills(tmp_path: Path) -> None:
     fine_tuning = next(p for p in body["plan"] if p["category"] == "fine_tuning")
     skills = next(c["top_skills"] for c in market["categories"] if c["category"] == "fine_tuning")
     assert fine_tuning["market_skills"] == skills[:5] and skills
+
+
+def test_no_baseline_when_the_interview_is_outside_the_loaded_history(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import src.api.routes.interview_routes as routes
+
+    with app_on(tmp_path) as client:
+        oldest = run_interview(client, auth(), answers=["not sure"] * 8)
+        run_interview(client, auth(), answers=[STRONG] * 8)  # later interview
+        for limit in ("HISTORY_LIMIT", "REVIEW_SESSION_LIMIT"):
+            monkeypatch.setattr(routes, limit, 1)  # only the newest interview loads
+        body = report(client, oldest, auth()).json()
+
+    # Never compare the oldest interview with a later one.
+    assert all(c["previous_score"] is None and c["change"] is None for c in body["categories"])
