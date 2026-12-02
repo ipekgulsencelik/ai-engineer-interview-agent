@@ -1,19 +1,60 @@
-FROM python:3.11-slim
+# Local and demo image for the API and the Streamlit UI (one image, two
+# commands; see docker-compose.yml). Production uses Dockerfile.release.
+#
+#   docker compose up --build                  # API :8000, UI :8501
+#   docker compose build --build-arg WITH_VOICE=true
 
+# ---- builder: resolve the locked environment once ---------------------------
+FROM python:3.11-slim AS builder
+
+ENV UV_FROZEN=1 \
+    UV_NO_DEV=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never
+
+RUN python -m pip install --no-cache-dir "uv>=0.9,<1"
 WORKDIR /app
 
-ENV PYTHONDONTWRITEBYTECODE=1
-ENV PYTHONUNBUFFERED=1
+# Dependencies only, so code changes do not reinstall them.
+COPY pyproject.toml uv.lock README.md ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --no-install-project
 
-RUN pip install --no-cache-dir uv
+# Optional voice mode packages (faster-whisper, piper); uv.lock is unchanged.
+ARG WITH_VOICE=false
+COPY requirements-voice.txt ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    if [ "$WITH_VOICE" = "true" ]; then \
+        uv pip install --python /app/.venv/bin/python -r requirements-voice.txt; \
+    fi
 
-COPY pyproject.toml .
-COPY uv.lock .
+# ---- runtime: no build tools, unprivileged user -----------------------------
+FROM python:3.11-slim AS runtime
 
-RUN uv sync --frozen
+ENV PATH="/app/.venv/bin:$PATH" \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    # Model downloads (embeddings, Whisper) go to the data volume, not the image.
+    HF_HOME=/app/data/models \
+    STREAMLIT_BROWSER_GATHER_USAGE_STATS=false
 
-COPY . .
+WORKDIR /app
+RUN groupadd --gid 10001 appgroup \
+    && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin appuser
 
-EXPOSE 8000
+COPY --from=builder /app/.venv /app/.venv
+COPY src ./src
+COPY .streamlit/config.toml ./.streamlit/config.toml
+# Read-only inputs the app needs; runtime state goes to /app/data/app.
+COPY data/question_bank ./data/question_bank
+COPY data/market_data/job_postings.example.json ./data/market_data/job_postings.example.json
+RUN mkdir -p /app/data/app /app/data/models /app/data/chroma \
+    && chown -R 10001:10001 /app/data
 
-CMD ["uv", "run", "uvicorn", "src.api.app:app", "--host", "0.0.0.0", "--port", "8000"]
+USER 10001:10001
+EXPOSE 8000 8501
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/', timeout=3).close()" || exit 1
+
+CMD ["uvicorn", "src.api.app:app", "--host", "0.0.0.0", "--port", "8000"]

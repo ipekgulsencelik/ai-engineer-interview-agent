@@ -34,3 +34,8 @@ data/chroma/
 data/chroma_test/
 data/chroma_retrieval_test/
 streamlit/
+
+# Local runtime state (interviews, owners, voice cache, models) and UI secrets
+data/app/
+data/models/
+.streamlit/secrets.toml

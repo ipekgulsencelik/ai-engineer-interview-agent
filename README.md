@@ -21,18 +21,17 @@ pip install -e .
 ```
 
 ### 3) Environment ayarları
-Kök dizinde `.env` dosyası oluşturun:
+`.env` isteğe bağlıdır: hiç yoksa uygulama çevrimdışı demo olarak çalışır
+(anahtar kelime değerlendiricisi, giriş yok, ses yok). Gerekirse örnekten
+kopyalayın ve doldurun:
 
-```env
-APP_NAME=AI Engineer Interview Agent
-ENV=development
-QUESTION_DATA_PATH=data/questions.json
-CHROMA_PERSIST_DIR=data/chroma
-CHROMA_COLLECTION_NAME=questions
-EMBEDDING_MODEL_NAME=all-MiniLM-L6-v2
-GROQ_API_KEY=your_groq_api_key
-GROQ_MODEL=llama-3.1-8b-instant
+```bash
+cp .env.example .env
 ```
+
+Her ayar `.env.example` içinde açıklamasıyla listelidir. Bilinmeyen bir anahtar
+API'nin açılmasını engeller, bu yüzden adları oradan kopyalayın. En sık
+kullanılan: `GROQ_API_KEY` (https://console.groq.com/keys) ile LLM puanlaması.
 
 > Not: Gerçek production ortamında secret'ları `.env` yerine secret manager ile yönetin.
 
@@ -40,7 +39,24 @@ GROQ_MODEL=llama-3.1-8b-instant
 
 ## Uygulamayı Çalıştırma
 
-### API (FastAPI)
+### Docker ile tek komut (API + UI)
+```bash
+docker compose up --build
+```
+
+- UI: http://localhost:8501 · API: http://localhost:8000/docs
+- `.env` varsa okunur, yoksa demo modunda açılır.
+- Mülakatlar, indirilen modeller ve arama indeksi Docker volume'lerinde
+  saklanır; konteyneri yeniden oluşturmak bunları silmez.
+- Sesli mod için: `docker compose build --build-arg WITH_VOICE=true`, ardından
+  `.env` içinde `VOICE_ENABLED=true`.
+- JobIntel çıktısı (`data/market_data/question_weights.json`) host'tan salt
+  okunur bağlanır.
+
+Bu dosya yerel kullanım ve demo içindir; production imajı `Dockerfile.release`.
+
+### Docker olmadan
+#### API (FastAPI)
 ```bash
 uv run uvicorn src.api.app:app --reload --host 0.0.0.0 --port 8000
 ```
@@ -49,7 +65,7 @@ Swagger:
 - http://localhost:8000/docs
 - http://localhost:8000/redoc
 
-### UI (Streamlit)
+#### UI (Streamlit)
 ```bash
 uv run streamlit run src/ui/app.py
 ```

@@ -1,18 +1,69 @@
-version: "3.9"
+# One command for the whole app (API + Streamlit UI):
+#
+#   cp .env.example .env      # optional; edit keys
+#   docker compose up --build
+#
+# API http://localhost:8000/docs, UI http://localhost:8501.
+# With voice: docker compose build --build-arg WITH_VOICE=true && docker compose up
+# Production uses Dockerfile.release; this file is for local use and demos.
+
+x-app: &app
+  build:
+    context: .
+    args:
+      WITH_VOICE: ${WITH_VOICE:-false}
+  image: ai-interview-agent:local
+  # `.env` is optional: without it the app runs as an offline demo.
+  env_file:
+    - path: .env
+      required: false
+  restart: unless-stopped
 
 services:
-  ai-interview-agent:
-    build: .
-
-    container_name: ai-interview-agent
-
+  api:
+    <<: *app
+    container_name: ai-interview-api
     ports:
       - "8000:8000"
-
-    env_file:
-      - .env
-
     volumes:
-      - ./data:/app/data
+      # Interviews, owners, voice cache: survive container rebuilds.
+      - app-data:/app/data/app
+      # Downloaded models (sentence-transformers, Whisper).
+      - models:/app/data/models
+      # Semantic retrieval index (python -m src.scripts.index_question_bank).
+      - chroma:/app/data/chroma
+      # JobIntel output from the host (question_weights.json), read-only.
+      - ./data/market_data:/app/data/market_data:ro
 
-    restart: unless-stopped
+  ui:
+    <<: *app
+    container_name: ai-interview-ui
+    command:
+      - streamlit
+      - run
+      - src/ui/app.py
+      - --server.address=0.0.0.0
+      - --server.port=8501
+      - --server.headless=true
+    environment:
+      INTERVIEW_API_URL: http://api:8000
+    ports:
+      - "8501:8501"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3).close()"
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+
+volumes:
+  app-data:
+  models:
+  chroma:

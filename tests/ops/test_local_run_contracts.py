@@ -1,0 +1,73 @@
+"""One-command local run: .env.example, Dockerfile and docker-compose.yml."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import yaml
+
+from src.config.settings import Settings
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def example_keys() -> dict[str, str]:
+    values = {}
+    for line in (ROOT / ".env.example").read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#"):
+            key, _, value = line.partition("=")
+            values[key.strip()] = value.strip()
+    return values
+
+
+def test_env_example_lists_every_setting_and_nothing_else() -> None:
+    keys = set(example_keys())
+    fields = set(Settings.model_fields) - {"APP_NAME", "QUESTION_DATA_PATH"}
+
+    assert fields - keys == set(), "add these settings to .env.example"
+    # Settings forbids unknown keys: one would stop the API from starting.
+    assert keys - fields == set(), "unknown keys in .env.example"
+
+
+def test_env_example_loads_and_holds_no_secrets() -> None:
+    values = example_keys()
+    settings = Settings(_env_file=ROOT / ".env.example")  # type: ignore[call-arg]
+
+    assert settings.INTERVIEW_AUTH_ENABLED is False and settings.VOICE_ENABLED is False
+    for secret in ("GROQ_API_KEY", "INTERVIEW_AUTH_HMAC_KEY", "ELEVENLABS_API_KEY"):
+        assert values[secret] == "", f"{secret} must be empty in the example"
+
+
+def test_dev_image_is_multi_stage_and_unprivileged() -> None:
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+
+    assert "AS builder" in dockerfile and "AS runtime" in dockerfile
+    assert "COPY --from=builder /app/.venv /app/.venv" in dockerfile
+    assert "uv sync --frozen --no-dev --no-install-project" in dockerfile
+    assert "USER 10001:10001" in dockerfile and "HEALTHCHECK" in dockerfile
+    # Only Streamlit's config, never secrets.toml; no runtime state baked in.
+    assert "COPY .streamlit/config.toml" in dockerfile and "COPY .streamlit " not in dockerfile
+    assert "COPY data/app" not in dockerfile and "COPY . ." not in dockerfile
+    # `uv run` would re-sync at start and drop the optional voice packages.
+    assert "uv run" not in dockerfile.split("FROM python:3.11-slim AS runtime")[1]
+
+
+def test_compose_runs_api_and_ui_with_persistent_state() -> None:
+    compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))
+    api, ui = compose["services"]["api"], compose["services"]["ui"]
+
+    assert "8000:8000" in api["ports"] and "8501:8501" in ui["ports"]
+    assert ui["environment"]["INTERVIEW_API_URL"] == "http://api:8000"
+    assert ui["depends_on"]["api"]["condition"] == "service_healthy"
+    assert "app-data:/app/data/app" in api["volumes"]
+    assert any(v.endswith(":ro") and "market_data" in v for v in api["volumes"])
+    for service in (api, ui):
+        assert service["env_file"] == [{"path": ".env", "required": False}]
+    assert set(compose["volumes"]) == {"app-data", "models", "chroma"}
+
+
+def test_build_context_excludes_local_state_and_secrets() -> None:
+    ignore = (ROOT / ".dockerignore").read_text(encoding="utf-8")
+    for entry in ("data/app/", "data/models/", ".streamlit/secrets.toml", ".env"):
+        assert entry in ignore
