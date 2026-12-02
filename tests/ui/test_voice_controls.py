@@ -121,3 +121,74 @@ def test_delivery_summary_weights_answers_by_words() -> None:
         "top_fillers": [],
     }
     assert describe_delivery(untimed) == "~150 words/min · 1 filler word"
+
+
+def test_delivery_covers_every_recording_of_one_answer() -> None:
+    from src.ui.components.voice_controls import (
+        delivery_summary,
+        describe_delivery,
+        merge_fluency,
+    )
+
+    first = {
+        "words": 30,
+        "speaking_seconds": 12.0,
+        "words_per_minute": 150.0,
+        "pauses": 2,
+        "long_pauses": 1,
+        "longest_pause_seconds": 2.2,
+        "fillers": 2,
+        "fillers_per_100_words": 6.7,
+        "top_fillers": [{"word": "um", "count": 2}],
+        "timed": True,
+        "tips": ["first tip"],
+    }
+    second = {
+        "words": 5,
+        "speaking_seconds": 3.0,
+        "words_per_minute": None,
+        "pauses": 1,
+        "long_pauses": 0,
+        "longest_pause_seconds": 0.8,
+        "fillers": 1,
+        "fillers_per_100_words": None,
+        "top_fillers": [{"word": "like", "count": 1}],
+        "timed": True,
+        "tips": [],
+    }
+
+    merged = merge_fluency(first, second)
+    third = merge_fluency(
+        merged, {**second, "timed": False, "top_fillers": [{"word": "um", "count": 1}]}
+    )
+
+    assert merged["words"] == 35 and merged["speaking_seconds"] == 15.0
+    assert (
+        merged["words_per_minute"] == 140.0
+    )  # 35 words in 15 s, the short part included
+    assert (
+        merged["pauses"],
+        merged["long_pauses"],
+        merged["longest_pause_seconds"],
+    ) == (3, 1, 2.2)
+    assert merged["fillers"] == 3 and merged["fillers_per_100_words"] == 8.6
+    assert merged["top_fillers"] == [
+        {"word": "um", "count": 2},
+        {"word": "like", "count": 1},
+    ]
+    assert merged["recordings"] == 2 and merged["tips"] == []
+    assert third["recordings"] == 3 and third["timed"] is False
+    assert third["top_fillers"][0] == {"word": "um", "count": 3}
+    assert describe_delivery(merged).endswith("2 recordings")
+    assert delivery_summary({"q1": merged})["fillers_per_100_words"] == 8.6
+
+
+def test_two_recordings_on_the_page_add_up() -> None:
+    at = AppTest.from_function(_on, default_timeout=30).run()
+    at.toggle[0].set_value(True).run()
+    for _ in range(2):
+        next(b for b in at.button if b.label == "Transcribe recording").click().run()
+
+    assert not at.exception
+    assert at.text_area[0].value == "RAG retrieves context first RAG retrieves context first"
+    assert any("6 filler words" in c.value and "2 recordings" in c.value for c in at.caption)
