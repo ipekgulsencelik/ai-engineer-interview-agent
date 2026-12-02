@@ -59,8 +59,11 @@ def test_compose_runs_api_and_ui_with_persistent_state() -> None:
     compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))
     api, ui = compose["services"]["api"], compose["services"]["ui"]
 
-    assert "8000:8000" in api["ports"] and "8501:8501" in ui["ports"]
-    assert ui["environment"]["INTERVIEW_API_URL"] == "http://api:8000"
+    assert {"8000:8000", "8501:8501"} <= set(api["ports"]) and "ports" not in ui
+    # Loopback inside the API's namespace: accepted by the OIDC bearer bridge,
+    # which refuses plaintext non-loopback targets when sign-in is on.
+    assert ui["network_mode"] == "service:api"
+    assert ui["environment"]["INTERVIEW_API_URL"] == "http://127.0.0.1:8000"
     assert ui["depends_on"]["api"]["condition"] == "service_healthy"
     assert "app-data:/app/data/app" in api["volumes"]
     assert any(v.endswith(":ro") and "market_data" in v for v in api["volumes"])
@@ -73,3 +76,10 @@ def test_build_context_excludes_local_state_and_secrets() -> None:
     ignore = (ROOT / ".dockerignore").read_text(encoding="utf-8")
     for entry in ("data/app/", "data/models/", ".streamlit/secrets.toml", ".env"):
         assert entry in ignore
+
+
+def test_compose_ui_api_url_passes_the_sign_in_bridge_check() -> None:
+    from src.ui.security.oidc_interview_bearer import _validate_target
+
+    compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))
+    _validate_target(compose["services"]["ui"]["environment"]["INTERVIEW_API_URL"])

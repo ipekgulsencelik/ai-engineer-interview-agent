@@ -3,7 +3,7 @@
 #   cp .env.example .env      # optional; edit keys
 #   docker compose up --build
 #
-# API http://localhost:8000/docs, UI http://localhost:8501.
+# API http://localhost:8000/docs, UI http://localhost:8501 (published by `api`).
 # With voice: docker compose build --build-arg WITH_VOICE=true && docker compose up
 # Production uses Dockerfile.release; this file is for local use and demos.
 
@@ -25,6 +25,9 @@ services:
     container_name: ai-interview-api
     ports:
       - "8000:8000"
+      # The UI shares this service's network (see `ui`), so its port is
+      # published here.
+      - "8501:8501"
     volumes:
       # Interviews, owners, voice cache: survive container rebuilds.
       - app-data:/app/data/app
@@ -45,10 +48,13 @@ services:
       - --server.address=0.0.0.0
       - --server.port=8501
       - --server.headless=true
+    # Share the API container's network namespace: the UI reaches the API on
+    # real loopback. With sign-in on, the OIDC bridge only sends bearer tokens
+    # over HTTPS or loopback (src/ui/security/oidc_interview_bearer.py), so a
+    # plaintext http://api:8000 across the compose network would be refused.
+    network_mode: service:api
     environment:
-      INTERVIEW_API_URL: http://api:8000
-    ports:
-      - "8501:8501"
+      INTERVIEW_API_URL: http://127.0.0.1:8000
     depends_on:
       api:
         condition: service_healthy
