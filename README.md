@@ -192,3 +192,22 @@ uv run pyright
 - Projede `pytest` için `pythonpath = ["."]` ayarı bulunuyor.
 - API için önerilen giriş noktası `src.api.app:app`.
 - Ortam değişkenlerini düzenlerken `src/config/settings.py` ile uyumlu değerler verin.
+
+---
+
+## Deneysel PDF Worker (Faz 4)
+
+CV analizi varsayılan olarak `CV_PARSER_BACKEND=local` kullanır.
+Yalnızca **Linux development/test** ortamında, sentetik belgelerle
+`CV_PARSER_BACKEND=isolated_experimental` seçilebilir. Bu seçenek PDF
+metin çıkarımını ayrı bir subprocess'te çalıştırır; süre, kaynak ve IPC
+çıktı sınırları uygulanır. Windows, staging ve production ortamlarında
+bu deneysel seçenek kapalıdır.
+
+**Güvenlik:** Ayrı süreç tam bir sandbox değildir. Production CV rotaları
+yetkisiz erişime karşı kapalıdır. Gerçek aday verilerini işlemeye geçmeden
+konteyner/OS izolasyonu, veri sahipliği, yetkilendirme, silme ve saklama
+politikaları, kimlik doğrulama kabul testleri ve sürüm güvenliği (Issue #47)
+gereklidir.
+
+Ayrıntılar: [İzole CV Parser](docs/isolated-cv-parser.md).
