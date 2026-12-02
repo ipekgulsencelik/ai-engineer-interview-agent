@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import SecretStr
 
 from pydantic_settings import (
@@ -244,6 +246,10 @@ class Settings(BaseSettings):
     # remain denied until full owner authorization and isolated PDF processing.
     CANDIDATE_ADMISSION_ENABLED: bool = False
     CANDIDATE_ADMISSION_DB_PATH: str = "data/app/candidate-admission.sqlite"
+
+    # Experimental child process only in trusted local/test environments.
+    # Production/staging refuse this selection; default remains current parser.
+    CV_PARSER_BACKEND: Literal["local", "isolated_experimental"] = "local"
 
     # Faz 5 voice interview (decisions 16-17). Off by default: the voice API
     # answers 404 and no speech package or model is loaded. Providers are
