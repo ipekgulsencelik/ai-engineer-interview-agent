@@ -21,10 +21,22 @@ concurrency:
 
 jobs:
   deploy:
+    # Deploy only trusted code. CI also runs for pull requests, including
+    # from forks whose branch may be called `main`; workflow_run's branch
+    # filter does not exclude those, and this job holds the deployer
+    # identity and the production secrets. So: a successful CI *push* run
+    # from this repository on main, or a manual run on main.
     if: >-
       vars.GCP_PROJECT_ID != '' &&
-      (github.event_name == 'workflow_dispatch' ||
-       github.event.workflow_run.conclusion == 'success')
+      (
+        (github.event_name == 'workflow_dispatch' &&
+         github.ref == 'refs/heads/main') ||
+        (github.event_name == 'workflow_run' &&
+         github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.event == 'push' &&
+         github.event.workflow_run.head_branch == 'main' &&
+         github.event.workflow_run.head_repository.full_name == github.repository)
+      )
     runs-on: ubuntu-latest
     environment: cloud-run
     permissions:
@@ -78,8 +90,18 @@ jobs:
         run: gcloud run services replace service.rendered.yaml --region "$REGION" --quiet
 
       - name: Smoke test
+        # `services replace` has already waited for the revision to become
+        # ready. Before public access is granted (docs/deployment.md, first
+        # deployment), Cloud Run answers 403 to anonymous requests: warn,
+        # do not fail a healthy deployment.
         run: |
           url=$(gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)')
-          curl --fail --silent --show-error --retry 10 --retry-delay 6 --retry-all-errors \
-            "$url/_stcore/health"
-          echo "Deployed: $url" >> "$GITHUB_STEP_SUMMARY"
+          code=$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            --retry 10 --retry-delay 6 --retry-all-errors "$url/_stcore/health" || true)
+          case "$code" in
+            200) echo "Deployed and healthy: $url" >> "$GITHUB_STEP_SUMMARY" ;;
+            401|403)
+              echo "::warning::Deployed, but not public yet (HTTP $code). Grant allUsers the run.invoker role (docs/deployment.md)."
+              echo "Deployed, not public yet: $url" >> "$GITHUB_STEP_SUMMARY" ;;
+            *) echo "Health check failed: HTTP $code at $url" >&2; exit 1 ;;
+          esac

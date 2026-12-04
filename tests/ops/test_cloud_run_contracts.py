@@ -90,7 +90,17 @@ def test_workflow_deploys_tested_main_without_stored_keys() -> None:
     assert "workflow_dispatch" in triggers
     assert workflow["permissions"] == {"contents": "read"}
     assert job["permissions"] == {"contents": "read", "id-token": "write"}
-    assert "vars.GCP_PROJECT_ID != ''" in job["if"] and "conclusion == 'success'" in job["if"]
+    condition = " ".join(job["if"].split())
+    assert "vars.GCP_PROJECT_ID != ''" in condition and "conclusion == 'success'" in condition
+    # Only trusted code: a push run of this repository on main, never a PR
+    # (a fork's branch may also be called main).
+    for guard in (
+        "github.event.workflow_run.event == 'push'",
+        "github.event.workflow_run.head_branch == 'main'",
+        "github.event.workflow_run.head_repository.full_name == github.repository",
+        "github.ref == 'refs/heads/main'",
+    ):
+        assert guard in condition, guard
     text = WORKFLOW.read_text(encoding="utf-8")
     assert "workload_identity_provider" in text and "credentials_json" not in text
     assert "head_sha" in text  # deploys the commit CI tested
@@ -101,3 +111,9 @@ def test_workflow_renders_every_placeholder() -> None:
     listed = set(re.search(r"envsubst '([^']+)'", text).group(1).replace("$", "").replace("{", "").replace("}", "").split())
     used = set(re.findall(r"\$\{([A-Z_]+)\}", SERVICE.read_text(encoding="utf-8")))
     assert used == PLACEHOLDERS == listed
+
+
+def test_smoke_test_tolerates_a_not_yet_public_first_deployment() -> None:
+    text = WORKFLOW.read_text(encoding="utf-8")
+    smoke = text[text.index("- name: Smoke test"):]
+    assert "401|403)" in smoke and "::warning::" in smoke and "exit 1" in smoke

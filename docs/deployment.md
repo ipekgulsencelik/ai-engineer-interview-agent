@@ -187,9 +187,22 @@ Repository → **Settings → Secrets and variables → Actions → Variables**:
 Optional: `CLOUD_RUN_SERVICE` (default `interview-agent`),
 `ARTIFACT_REPOSITORY` (default `interview-agent`).
 
-Then create the **Settings → Environments → `cloud-run`** environment. You
-can require a reviewer there, so that every deployment waits for your
-approval.
+Then create the **Settings → Environments → `cloud-run`** environment.
+Requiring yourself as a reviewer there is recommended: every deployment then
+waits for your approval.
+
+**Which code can deploy.** The deploy job holds the deployer identity and the
+production secrets, so it only runs:
+
+- after a successful CI run that was a **push** to `main` of **this**
+  repository, or
+- when started by hand on `main`.
+
+CI also runs for pull requests, and a fork's branch can be called `main`.
+The Workload Identity condition in step 6 cannot tell these apart, because a
+`workflow_run` triggered by a fork's pull request still runs in this
+repository. The workflow's `if:` condition is what excludes them
+(`tests/ops/test_cloud_run_contracts.py` keeps it in place).
 
 ## First deployment
 
@@ -205,7 +218,9 @@ approval.
    If an organization policy refuses `allUsers` (domain restricted sharing),
    the project's organization admin has to allow it for this project.
 3. **Check it:** open `APP_URL`, sign in with Google and run an interview.
-   The workflow's last step already checks `/_stcore/health`.
+   The workflow's last step checks `/_stcore/health`. Before step 2 it can
+   only report "deployed, not public yet" as a warning, which is expected
+   the first time.
 
 ## Uptime check
 
