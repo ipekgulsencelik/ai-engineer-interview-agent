@@ -19,14 +19,19 @@ from src.infrastructure.containers.service_container import (  # noqa: E402
 BASE = "/api/v1/interview/sessions"
 
 
-def app_on(db: Path) -> TestClient:
-    """A fresh app instance; a new instance on the same file = an API restart."""
+def app_on(db: Path, *, sqlite: bool = False) -> TestClient:
+    """A fresh app instance; a new instance on the same store = an API restart.
+
+    sqlite=True pins the SQLite file (for tests that inspect it); otherwise
+    the configured store, PostgreSQL when INTERVIEW_TEST_DATABASE_URL is set.
+    """
     return TestClient(
         create_app(
             container_factory=lambda: ServiceContainer(
                 use_semantic_retrieval=False,
                 market_data_directory="/nonexistent-market-data",
                 interview_db_path=db,
+                **({"interview_database_url": ""} if sqlite else {}),
             )
         )
     )
@@ -79,7 +84,7 @@ def test_database_file_is_created_with_wal(tmp_path: Path) -> None:
     import sqlite3
 
     db = tmp_path / "nested" / "interviews.sqlite"
-    with app_on(db) as client:
+    with app_on(db, sqlite=True) as client:
         client.post(BASE, json={"max_questions": 2})
 
     assert db.exists()

@@ -117,3 +117,19 @@ def test_smoke_test_tolerates_a_not_yet_public_first_deployment() -> None:
     text = WORKFLOW.read_text(encoding="utf-8")
     smoke = text[text.index("- name: Smoke test"):]
     assert "401|403)" in smoke and "::warning::" in smoke and "exit 1" in smoke
+
+
+def test_cloud_run_keeps_interviews_in_postgres() -> None:
+    api = env(containers()["api"])
+    assert api["INTERVIEW_DATABASE_URL"]["valueFrom"]["secretKeyRef"]["name"] == "interview-database-url"
+    assert "--build-arg WITH_POSTGRES=true" in WORKFLOW.read_text(encoding="utf-8")
+    requirements = (ROOT / "requirements-postgres.txt").read_text(encoding="utf-8")
+    assert "langgraph-checkpoint-postgres" in requirements and "psycopg-pool" in requirements
+
+
+def test_ci_runs_the_interview_suites_on_postgres() -> None:
+    ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+    job = ci["jobs"]["interview-postgres"]
+    run = next(step for step in job["steps"] if "INTERVIEW_TEST_DATABASE_URL" in step.get("env", {}))
+    assert "tests/api" in run["run"] and "test_postgres_interview_storage.py" in run["run"]
+    assert job["services"]["postgres"]["image"].startswith("postgres:")

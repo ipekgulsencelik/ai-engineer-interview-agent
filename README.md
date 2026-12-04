@@ -40,13 +40,16 @@ docker compose up --build
   `.env` içinde `VOICE_ENABLED=true`.
 - İmaj torch'un CPU sürümüyle kurulur (~2,3 GB). GPU'lu torch için:
   `docker compose build --build-arg TORCH_VARIANT=cuda`.
+- Mülakatları SQLite yerine PostgreSQL'de tutmak için: `--build-arg WITH_POSTGRES=true`
+  ve `.env` içinde `INTERVIEW_DATABASE_URL`.
 
 Bu dosya yerel kullanım ve demo içindir; production imajı `Dockerfile.release`.
 
 ### Bulutta (Google Cloud Run)
 
 API ve arayüz tek bir Cloud Run servisinde iki konteyner olarak çalışır;
-Google ile giriş, Secret Manager ve GitHub Actions'tan anahtarsız dağıtım.
+Google ile giriş, mülakatlar için PostgreSQL (ücretsiz Neon), Secret Manager ve
+GitHub Actions'tan anahtarsız dağıtım.
 Adım adım kurulum: [docs/deployment.md](docs/deployment.md).
 
 ### Docker olmadan

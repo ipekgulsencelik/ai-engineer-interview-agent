@@ -33,8 +33,8 @@ browser --HTTPS--> Cloud Run instance
 | Interview, report, history, progress, spaced repetition | ✅ |
 | CV analysis, voice mode, Benchmark Dashboard | ❌ Production denies these routes until CV and audio processing run in an isolated worker ([production-api-exposure](production-api-exposure.md)). The menu hides them. |
 | Semantic retrieval | Off (`SEMANTIC_RETRIEVAL_ENABLED=false`): no embedding model download; the rules and the priority formula choose the questions. |
-| Data | **Ephemeral.** SQLite inside the instance; interviews and history reset when the instance stops (it scales to zero after idling) or a new revision deploys. Persistent storage is the next step. |
-| Instances | 0 to 1 (SQLite needs a single instance) |
+| Data | **Persistent** in PostgreSQL (a free Neon database, step 5): interviews, history and the ownership table survive scale-to-zero and new deployments. |
+| Instances | 0 to 1. The ownership gate is a PostgreSQL advisory lock, so more instances would also be safe. |
 
 ## One-time setup
 
@@ -135,7 +135,15 @@ TOML
 gcloud secrets create streamlit-secrets --data-file=/tmp/streamlit-secrets.toml
 rm /tmp/streamlit-secrets.toml
 
-for secret in interview-auth-hmac-key groq-api-key streamlit-secrets; do
+# PostgreSQL for interviews and ownership: create a free project at
+# https://neon.tech and copy its connection string (Dashboard → Connect).
+# Pooled or direct both work: the ownership lock is transaction-scoped. It
+# looks like
+# postgresql://user:password@ep-...-pooler.REGION.aws.neon.tech/neondb?sslmode=require
+read -rs DATABASE_URL && printf %s "$DATABASE_URL" \
+  | gcloud secrets create interview-database-url --data-file=-
+
+for secret in interview-auth-hmac-key groq-api-key streamlit-secrets interview-database-url; do
   gcloud secrets add-iam-policy-binding "$secret" \
     --member="serviceAccount:$RUNTIME" --role=roles/secretmanager.secretAccessor
 done
@@ -230,10 +238,9 @@ Console → **Monitoring → Uptime checks → Create**:
 - Check every 15 minutes.
 - Alert to your email.
 
-Each check wakes the instance, and SQLite data lives only as long as the
-instance does. A check every 15 minutes therefore also makes interviews last
-longer, at the cost of more instance time. A few checks per hour stay within
-the free tier.
+Each check wakes the instance, which counts as instance time; a few checks
+per hour stay within the free tier. Interviews do not depend on the instance
+staying up, because they are stored in PostgreSQL.
 
 ## Operations
 
@@ -245,14 +252,16 @@ the free tier.
   The service reads `latest` when it starts a new instance; deploy again to
   apply it right away. The HMAC key must stay identical for the two
   containers, which holds because both read the same secret.
+- **Database:** the tables (LangGraph checkpoints, `interview_owners`,
+  `interview_deleted_sessions`) are created on first start. Neon's free
+  tier suspends an idle database and wakes it on the next connection, which
+  adds a second or so to the first request after a long idle.
 - **Stop it:** `gcloud run services delete interview-agent --region "$REGION"`.
-  Delete old images in Artifact Registry as well.
+  Delete old images in Artifact Registry as well, and the Neon project if
+  you no longer need the data.
 
 ## Next steps
 
-- **Persistent storage:** a managed PostgreSQL (e.g. a free Neon database)
-  for the LangGraph checkpoints and the ownership table. Interviews then
-  survive restarts and the service can run more than one instance.
 - **CV and voice in the cloud:** an isolated, deadline-limited worker for
   PDF and audio processing, which is the condition for opening those routes
   in production.

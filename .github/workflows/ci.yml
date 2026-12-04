@@ -89,6 +89,54 @@ jobs:
           tests/infrastructure/repositories/test_postgres_monitoring_integration.py
           tests/infrastructure/repositories/test_postgres_tenant_security.py
 
+  interview-postgres:
+    name: Interview storage on PostgreSQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: interview
+          POSTGRES_PASSWORD: testpw
+          POSTGRES_DB: interview_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U interview -d interview_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install uv
+        run: pip install uv
+
+      - name: Install dependencies with the PostgreSQL extras
+        run: |
+          uv sync --frozen
+          uv pip install --python .venv/bin/python -r requirements-postgres.txt
+
+      # The API suites again, now with checkpoints and ownership in
+      # PostgreSQL (one schema per test, tests/conftest.py), plus the
+      # storage-level tests.
+      - name: Interview API and storage tests on PostgreSQL
+        env:
+          INTERVIEW_TEST_DATABASE_URL: postgresql://interview:testpw@localhost:5432/interview_test
+        run: >-
+          .venv/bin/python -m pytest -q
+          tests/api
+          tests/infrastructure/persistence/test_postgres_interview_storage.py
+
   telemetry-sdk:
     name: OpenTelemetry SDK + Prometheus integration
     runs-on: ubuntu-latest

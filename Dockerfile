@@ -4,6 +4,7 @@
 #   docker compose up --build                  # API :8000, UI :8501
 #   docker compose build --build-arg WITH_VOICE=true
 #   docker compose build --build-arg TORCH_VARIANT=cuda   # GPU torch from uv.lock
+#   docker compose build --build-arg WITH_POSTGRES=true   # INTERVIEW_DATABASE_URL
 
 # ---- builder: resolve the locked environment once ---------------------------
 FROM python:3.11-slim AS builder
@@ -47,6 +48,14 @@ COPY requirements-voice.txt ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     if [ "$WITH_VOICE" = "true" ]; then \
         uv pip install --python /app/.venv/bin/python -r requirements-voice.txt; \
+    fi
+
+# Optional PostgreSQL storage (INTERVIEW_DATABASE_URL); uv.lock is unchanged.
+ARG WITH_POSTGRES=false
+COPY requirements-postgres.txt ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    if [ "$WITH_POSTGRES" = "true" ]; then \
+        uv pip install --python /app/.venv/bin/python -r requirements-postgres.txt; \
     fi
 
 # ---- runtime: no build tools, unprivileged user -----------------------------

@@ -14,7 +14,10 @@ from src.infrastructure.containers.service_container import ServiceContainer
 from tests.api.test_interview_ownership_api import KEY, BASE, auth
 
 
-def client_on(folder: Path) -> TestClient:
+def client_on(folder: Path, *, sqlite: bool = False) -> TestClient:
+    """sqlite=True pins the SQLite files, for tests that inspect them; else
+    the configured store (PostgreSQL when INTERVIEW_TEST_DATABASE_URL is set)."""
+
     def factory() -> ServiceContainer:
         return ServiceContainer(
             use_semantic_retrieval=False,
@@ -23,13 +26,14 @@ def client_on(folder: Path) -> TestClient:
             interview_auth_enabled=True,
             interview_auth_key=KEY,
             interview_ownership_db_path=folder / "owners.sqlite",
+            **({"interview_database_url": ""} if sqlite else {}),
         )
 
     return TestClient(create_app(container_factory=factory))
 
 
 def test_only_owner_can_erase_real_checkpoint_history(tmp_path: Path) -> None:
-    with client_on(tmp_path) as client:
+    with client_on(tmp_path, sqlite=True) as client:
         body = client.post(BASE, headers=auth(), json={"max_questions": 3}).json()
         session_id = body["session_id"]
         assert client.post(
@@ -75,7 +79,7 @@ def test_only_owner_can_erase_real_checkpoint_history(tmp_path: Path) -> None:
             (session_id,),
         ).fetchone()[0] == 1
 
-    with client_on(tmp_path) as restarted:
+    with client_on(tmp_path, sqlite=True) as restarted:
         assert restarted.get(f"{BASE}/{session_id}", headers=auth()).status_code == 404
 
 
@@ -100,7 +104,7 @@ def test_legacy_unknown_invalid_session_id_and_demo_deletion(tmp_path: Path) -> 
 
 
 def test_failed_checkpoint_erasure_is_denied_then_recovered(tmp_path: Path) -> None:
-    with client_on(tmp_path) as client:
+    with client_on(tmp_path, sqlite=True) as client:
         started = client.post(BASE, headers=auth(), json={"max_questions": 2})
         session_id = started.json()["session_id"]
         container = client.app.state.container

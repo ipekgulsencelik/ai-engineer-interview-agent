@@ -229,6 +229,11 @@ class Settings(BaseSettings):
     # answers: keep it out of version control and backups you share.
     # Empty string = in-memory only (interviews lost on restart).
     INTERVIEW_DB_PATH: str = "data/app/interviews.sqlite"
+    # PostgreSQL instead of the SQLite files for interview checkpoints and
+    # ownership, e.g. postgresql://user:pass@host/db?sslmode=require. Empty:
+    # SQLite (INTERVIEW_DB_PATH, INTERVIEW_OWNERSHIP_DB_PATH). Needs the
+    # optional packages in requirements-postgres.txt.
+    INTERVIEW_DATABASE_URL: SecretStr = SecretStr("")
 
     # First-party, trusted-issuer interview bearer auth. For local demos only,
     # auth can be disabled. The production composition root refuses to start

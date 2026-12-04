@@ -71,7 +71,7 @@ jobs:
         run: |
           image="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/interview-agent:${COMMIT}"
           gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
-          docker build --tag "$image" .
+          docker build --build-arg WITH_POSTGRES=true --tag "$image" .
           docker push "$image"
           echo "image=$image" >> "$GITHUB_OUTPUT"
 
