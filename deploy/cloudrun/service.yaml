@@ -1,0 +1,121 @@
+# Cloud Run service: the Streamlit UI and the FastAPI API as two containers
+# of one instance (docs/deployment.md). The UI is the only container that
+# receives traffic; it reaches the API on loopback (http://127.0.0.1:8000),
+# which the sign-in bridge requires for bearer tokens, exactly as in
+# docker-compose.yml.
+#
+# Rendered by .github/workflows/deploy-cloudrun.yml with envsubst. No secret
+# values here: they come from Secret Manager.
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: ${SERVICE}
+  labels:
+    cloud.googleapis.com/location: ${REGION}
+  annotations:
+    run.googleapis.com/ingress: all
+spec:
+  template:
+    metadata:
+      annotations:
+        # Scale to zero when idle; one instance at most, because interviews
+        # and owners live in SQLite inside the instance (ephemeral: they
+        # reset when the instance stops; docs/deployment.md).
+        autoscaling.knative.dev/minScale: "0"
+        autoscaling.knative.dev/maxScale: "1"
+        run.googleapis.com/execution-environment: gen2
+        run.googleapis.com/startup-cpu-boost: "true"
+        # Start the API first; the UI waits until its startup probe passes.
+        run.googleapis.com/container-dependencies: '{"ui":["api"]}'
+    spec:
+      serviceAccountName: ${RUNTIME_SERVICE_ACCOUNT}
+      containerConcurrency: 40
+      timeoutSeconds: 300
+      containers:
+        - name: ui
+          image: ${IMAGE}
+          command: ["streamlit"]
+          args:
+            - run
+            - src/ui/app.py
+            - --server.address=0.0.0.0
+            - --server.port=8501
+            - --server.headless=true
+            # st.login settings (OIDC client, cookie secret), mounted from
+            # Secret Manager outside /app/.streamlit to keep config.toml.
+            - --secrets.files=/secrets/streamlit/secrets.toml
+          ports:
+            - name: http1
+              containerPort: 8501
+          env:
+            - name: ENV
+              value: production
+            - name: INTERVIEW_AUTH_ENABLED
+              value: "true"
+            - name: INTERVIEW_API_URL
+              value: http://127.0.0.1:8000
+            - name: INTERVIEW_UI_OIDC_ISSUER
+              value: https://accounts.google.com
+            - name: INTERVIEW_UI_OIDC_CLIENT_ID
+              value: ${OAUTH_CLIENT_ID}
+            - name: INTERVIEW_UI_TENANT_ID
+              value: public-demo
+            - name: INTERVIEW_AUTH_HMAC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: interview-auth-hmac-key
+                  key: latest
+          volumeMounts:
+            - name: streamlit-secrets
+              mountPath: /secrets/streamlit
+              readOnly: true
+          resources:
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          startupProbe:
+            httpGet:
+              path: /_stcore/health
+              port: 8501
+            periodSeconds: 5
+            failureThreshold: 24
+        - name: api
+          image: ${IMAGE}
+          # Image default command: uvicorn on 0.0.0.0:8000. Not reachable
+          # from outside: only the UI container receives traffic.
+          env:
+            - name: ENV
+              value: production
+            - name: INTERVIEW_AUTH_ENABLED
+              value: "true"
+            - name: SEMANTIC_RETRIEVAL_ENABLED
+              value: "false"
+            - name: VOICE_ENABLED
+              value: "false"
+            - name: INTERVIEW_AUTH_HMAC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: interview-auth-hmac-key
+                  key: latest
+            - name: GROQ_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: groq-api-key
+                  key: latest
+          resources:
+            limits:
+              cpu: "1"
+              memory: 2Gi
+          startupProbe:
+            httpGet:
+              path: /api/v1/health/
+              port: 8000
+            periodSeconds: 5
+            failureThreshold: 24
+      volumes:
+        - name: streamlit-secrets
+          secret:
+            secretName: streamlit-secrets
+            items:
+              - key: latest
+                path: secrets.toml

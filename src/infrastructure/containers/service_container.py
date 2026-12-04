@@ -75,7 +75,7 @@ class ServiceContainer:
         question_bank_path: Path | str = DEFAULT_QUESTION_BANK_PATH,
         embedding_provider: EmbeddingProvider | None = None,
         chroma_persist_directory: str | None = None,
-        use_semantic_retrieval: bool = True,
+        use_semantic_retrieval: bool | None = None,
         market_data_directory: Path | str = DEFAULT_MARKET_DIR,
         interview_db_path: Path | str | None = _FROM_SETTINGS,
         interview_auth_enabled: bool | None = None,
@@ -94,7 +94,13 @@ class ServiceContainer:
         self._question_bank_path = Path(question_bank_path)
         self._embedding_provider = embedding_provider
         self._chroma_persist_directory = chroma_persist_directory
-        self._use_semantic_retrieval = use_semantic_retrieval
+        # None: SEMANTIC_RETRIEVAL_ENABLED. Off skips the embedding model entirely
+        # (e.g. a cloud demo without a built Chroma index).
+        self._use_semantic_retrieval = (
+            settings.SEMANTIC_RETRIEVAL_ENABLED
+            if use_semantic_retrieval is None
+            else use_semantic_retrieval
+        )
         self._market_data_directory = Path(market_data_directory)
         # None or "" keeps interviews in memory (tests, demos).
         self._interview_db_path = (

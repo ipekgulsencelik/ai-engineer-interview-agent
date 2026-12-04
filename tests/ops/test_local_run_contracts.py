@@ -111,3 +111,14 @@ def test_cpu_torch_image_follows_uv_lock() -> None:
     assert version.group(1) == packages["torch"]["version"]
     assert set(listed.group(1).replace("\\", " ").split()) == gpu | {"torch"}
     assert "ARG TORCH_VARIANT=cpu" in dockerfile
+
+
+def test_semantic_retrieval_follows_the_setting(monkeypatch) -> None:
+    from src.config.settings import settings
+    from src.infrastructure.containers.service_container import ServiceContainer
+
+    monkeypatch.setattr(settings, "SEMANTIC_RETRIEVAL_ENABLED", False)
+    off = ServiceContainer(interview_db_path=None)
+    explicit = ServiceContainer(interview_db_path=None, use_semantic_retrieval=True)
+
+    assert off._use_semantic_retrieval is False and explicit._use_semantic_retrieval is True
