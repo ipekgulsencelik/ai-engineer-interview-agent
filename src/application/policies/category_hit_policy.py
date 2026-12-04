@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-from src.infrastructure.models.search_result import (
-    SearchResult,
-)
+from src.domain.retrieval.search_result import SearchResult
 
 
 class CategoryHitPolicy:

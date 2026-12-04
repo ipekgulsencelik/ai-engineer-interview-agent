@@ -1,14 +1,20 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from src.evaluation.domain.errors.evaluation_validation_error import (
     EvaluationValidationError,
 )
-from src.evaluation.tracking.entities.worker_node import (
-    WorkerNode,
-)
-from src.evaluation.tracking.registries.worker_node_registry import (
-    WorkerNodeRegistry,
-)
+
+# Annotations only: importing at runtime would be circular (the entity
+# validates itself with this class).
+if TYPE_CHECKING:
+    from src.evaluation.tracking.entities.worker_node import (
+        WorkerNode,
+    )
+    from src.evaluation.tracking.registries.worker_node_registry import (
+        WorkerNodeRegistry,
+    )
 
 
 class WorkerNodeValidator:

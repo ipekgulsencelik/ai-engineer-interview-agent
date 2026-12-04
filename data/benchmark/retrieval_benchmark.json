@@ -1,0 +1,98 @@
+[
+  {
+    "query": "How does self-attention let a transformer weigh other tokens?",
+    "expected_category": "llm_fundamentals"
+  },
+  {
+    "query": "Why do language models have a limited context window and what does it cost?",
+    "expected_category": "llm_fundamentals"
+  },
+  {
+    "query": "What changes when you lower the sampling temperature of a model?",
+    "expected_category": "llm_fundamentals"
+  },
+  {
+    "query": "How would you get consistent JSON output from a model?",
+    "expected_category": "prompt_engineering"
+  },
+  {
+    "query": "When do few-shot examples help more than longer instructions?",
+    "expected_category": "prompt_engineering"
+  },
+  {
+    "query": "How do you defend a chatbot against prompt injection from user input?",
+    "expected_category": "prompt_engineering"
+  },
+  {
+    "query": "How should documents be chunked before indexing them for retrieval?",
+    "expected_category": "rag"
+  },
+  {
+    "query": "What does reranking add on top of vector search results?",
+    "expected_category": "rag"
+  },
+  {
+    "query": "How do you ground generated answers in retrieved documents and cite them?",
+    "expected_category": "rag"
+  },
+  {
+    "query": "What trade-offs does an approximate nearest neighbour index such as HNSW make?",
+    "expected_category": "vector_databases"
+  },
+  {
+    "query": "When would you choose cosine similarity over dot product for embeddings?",
+    "expected_category": "vector_databases"
+  },
+  {
+    "query": "How do you combine metadata filters with similarity search?",
+    "expected_category": "vector_databases"
+  },
+  {
+    "query": "How does an agent decide which tool to call next?",
+    "expected_category": "langchain_agents"
+  },
+  {
+    "query": "How do you stop an agent from looping forever?",
+    "expected_category": "langchain_agents"
+  },
+  {
+    "query": "How would you persist an agent's state across steps with a graph framework?",
+    "expected_category": "langchain_agents"
+  },
+  {
+    "query": "How do you monitor an LLM application in production?",
+    "expected_category": "mlops"
+  },
+  {
+    "query": "How would you roll out a new model version safely?",
+    "expected_category": "mlops"
+  },
+  {
+    "query": "How do you track the cost and latency of model calls over time?",
+    "expected_category": "mlops"
+  },
+  {
+    "query": "How do you measure whether an answer is faithful to its sources?",
+    "expected_category": "evaluation"
+  },
+  {
+    "query": "What are the risks of using an LLM as a judge?",
+    "expected_category": "evaluation"
+  },
+  {
+    "query": "How would you build a test set to compare two prompt versions?",
+    "expected_category": "evaluation"
+  },
+  {
+    "query": "When is fine-tuning a better choice than prompting or retrieval?",
+    "expected_category": "fine_tuning"
+  },
+  {
+    "query": "How does LoRA reduce the cost of adapting a large model?",
+    "expected_category": "fine_tuning"
+  },
+  {
+    "query": "How do you prepare a dataset for instruction tuning?",
+    "expected_category": "fine_tuning"
+  }
+]

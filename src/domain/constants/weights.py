@@ -1,4 +1,4 @@
-from src.domain.constants.scoring.aliases import Score
+from src.domain.constants.aliases import Score
 
 LEVEL_SCORE_WEIGHT: Score = 0.25
 MARKET_SCORE_WEIGHT: Score = 0.20

@@ -1,4 +1,4 @@
-from src.domain.constants.scoring.aliases import (
+from src.domain.constants.aliases import (
     DifficultyScoreMap,
 )
 

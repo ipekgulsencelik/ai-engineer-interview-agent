@@ -15,6 +15,14 @@ updates:
     labels:
       - "dependencies"
       - "security"
+    # Keep base-image patch/digest updates, but not Python version jumps
+    # (3.11 -> 3.15): the project, CI and uv.lock target 3.11, and moving
+    # Python is a deliberate decision, not a dependency bump.
+    ignore:
+      - dependency-name: "python"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:

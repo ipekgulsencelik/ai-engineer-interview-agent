@@ -1,4 +1,4 @@
-from src.domain.constants.scoring.aliases import Score
+from src.domain.constants.aliases import Score
 
 MIN_SCORE: Score = 0.0
 MAX_SCORE: Score = 1.0

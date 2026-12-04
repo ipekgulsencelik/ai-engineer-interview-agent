@@ -1,6 +1,16 @@
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
 import streamlit as st
+
+# `streamlit run <file>` puts only this file's folder on sys.path, and the
+# project is not installed into the venv, so make the repo root importable
+# before the first `src` import.
+_ROOT = str(Path(__file__).resolve().parents[2])
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
 
 from src.config.settings import settings
 from src.ui.components.sidebar import (

@@ -7,3 +7,7 @@ exclude = [
     ".git",
     "__pycache__",
 ]
+[lint.per-file-ignores]
+# Streamlit entry points put the repo root on sys.path before importing `src`.
+"src/ui/app.py" = ["E402"]
+"src/evaluation/phase2/annotate_app.py" = ["E402"]

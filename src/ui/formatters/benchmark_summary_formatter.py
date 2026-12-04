@@ -21,7 +21,7 @@ class BenchmarkSummaryFormatter:
         return [
             BenchmarkMetricItem(
                 label="Queries",
-                value=str(summary.total_queries),
+                value=str(int(summary.total)),
             ),
             BenchmarkMetricItem(
                 label="Hit Rate",

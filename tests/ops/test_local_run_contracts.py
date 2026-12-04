@@ -52,7 +52,8 @@ def test_dev_image_is_multi_stage_and_unprivileged() -> None:
     # Streamlit adds only the script's folder to sys.path; the UI imports `src`.
     assert "PYTHONPATH=/app" in dockerfile
     # `uv run` would re-sync at start and drop the optional voice packages.
-    assert "uv run" not in dockerfile.split("FROM python:3.11-slim AS runtime")[1]
+    runtime_stage = dockerfile.split(" AS runtime", 1)[1]  # any base image tag
+    assert "uv run" not in runtime_stage
 
 
 def test_compose_runs_api_and_ui_with_persistent_state() -> None:
@@ -83,3 +84,11 @@ def test_compose_ui_api_url_passes_the_sign_in_bridge_check() -> None:
 
     compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))
     _validate_target(compose["services"]["ui"]["environment"]["INTERVIEW_API_URL"])
+
+
+def test_dependabot_does_not_jump_the_python_version() -> None:
+    config = yaml.safe_load((ROOT / ".github/dependabot.yml").read_text(encoding="utf-8"))
+    docker = next(u for u in config["updates"] if u["package-ecosystem"] == "docker")
+    ignored = {i["dependency-name"]: set(i["update-types"]) for i in docker["ignore"]}
+
+    assert ignored["python"] == {"version-update:semver-major", "version-update:semver-minor"}

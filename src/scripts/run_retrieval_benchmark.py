@@ -8,26 +8,14 @@ from src.infrastructure.loaders.benchmark_dataset_loader import (
 from src.application.services.retrieval_benchmark_service import (
     RetrievalBenchmarkService,
 )
-from src.application.services.semantic_question_retrieval_service import (
-    SemanticQuestionRetrievalService,
-)
-from src.infrastructure.embeddings.sentence_transformer_embedding_model import (
-    SentenceTransformerEmbeddingModel,
-)
-from src.infrastructure.vector_stores.chroma.chroma_question_vector_store import (
-    ChromaQuestionVectorStore,
-)
-
+from src.infrastructure.containers.service_container import ServiceContainer
 
 def main() -> None:
     dataset = BenchmarkDatasetLoader().load(
         Path("data/benchmark/retrieval_benchmark.json"),
     )
 
-    retrieval_service = SemanticQuestionRetrievalService(
-        embedding_model=SentenceTransformerEmbeddingModel(),
-        vector_store=ChromaQuestionVectorStore(),
-    )
+    retrieval_service = ServiceContainer().question_retrieval_service
 
     benchmark_service = RetrievalBenchmarkService(
         retrieval_service=retrieval_service,
