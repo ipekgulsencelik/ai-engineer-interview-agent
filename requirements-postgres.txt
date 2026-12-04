@@ -4,7 +4,7 @@
 
 # Monitoring persistence (Alembic, SQLAlchemy).
 alembic>=1.14,<2
-SQLAlchemy>=2.0,<3
+SQLAlchemy>=2.1.9,<3
 psycopg[binary]>=3.2,<4
 
 # Interview checkpoints and ownership on PostgreSQL (INTERVIEW_DATABASE_URL).
