@@ -87,6 +87,7 @@ class ServiceContainer:
         speech_to_text_providers: Sequence[SpeechToText] | None = None,
         text_to_speech_providers: Sequence[TextToSpeech] | None = None,
         voice_cache_directory: Path | str | None = _FROM_SETTINGS,
+        interview_database_url: str | None = None,
     ) -> None:
         if llm_client_factory is None and settings.GROQ_API_KEY.strip():
             llm_client_factory = _groq_client_factory
@@ -102,6 +103,12 @@ class ServiceContainer:
             else use_semantic_retrieval
         )
         self._market_data_directory = Path(market_data_directory)
+        # PostgreSQL for checkpoints and ownership when set (None: settings).
+        self._interview_database_url = (
+            settings.INTERVIEW_DATABASE_URL.get_secret_value()
+            if interview_database_url is None
+            else interview_database_url
+        ).strip()
         # None or "" keeps interviews in memory (tests, demos).
         self._interview_db_path = (
             settings.INTERVIEW_DB_PATH if interview_db_path is _FROM_SETTINGS else interview_db_path
@@ -148,8 +155,25 @@ class ServiceContainer:
             raise RuntimeError("Interview authentication is required in production")
         if self.interview_auth_enabled and len(self._interview_auth_key.encode()) < 32:
             raise RuntimeError("INTERVIEW_AUTH_HMAC_KEY must be at least 32 bytes")
-        if self.interview_auth_enabled and not str(self._interview_ownership_db_path).strip():
+        if (
+            self.interview_auth_enabled
+            and not self._interview_database_url
+            and not str(self._interview_ownership_db_path).strip()
+        ):
             raise RuntimeError("Interview ownership database path is required")
+
+    def close(self) -> None:
+        """Release database connections opened by this container."""
+        graph = self.__dict__.get("interview_graph")
+        if graph is not None:
+            from src.infrastructure.persistence.interview_checkpointer import close_checkpointer
+
+            close_checkpointer(graph._checkpointer)
+        ownership = self.__dict__.get("interview_ownership")
+        repository = getattr(ownership, "_repository", None)
+        close = getattr(repository, "close", None)
+        if callable(close):
+            close()
 
     @cached_property
     def speech_to_text(self) -> SpeechToTextService:
@@ -214,6 +238,20 @@ class ServiceContainer:
             SQLiteInterviewOwnershipRepository,
         )
 
+        if self._interview_database_url:
+            from src.infrastructure.persistence.postgres_interview_ownership import (
+                PostgresInterviewOwnershipRepository,
+            )
+
+            # Set up the checkpointer tables first. Every operation gate comes
+            # from this store and holds a transaction open; the checkpointer's
+            # setup runs CREATE INDEX CONCURRENTLY, which waits for all open
+            # transactions, so it must never run inside a gate.
+            _ = self.interview_graph
+
+            return InterviewOwnershipService(
+                PostgresInterviewOwnershipRepository(self._interview_database_url)
+            )
         return InterviewOwnershipService(
             SQLiteInterviewOwnershipRepository(self._interview_ownership_db_path)
         )
@@ -309,7 +347,9 @@ class ServiceContainer:
 
         return InterviewGraphRunner(
             self.interview_session_service,
-            checkpointer=build_interview_checkpointer(self._interview_db_path),
+            checkpointer=build_interview_checkpointer(
+                self._interview_db_path, database_url=self._interview_database_url
+            ),
         )
 
     @property

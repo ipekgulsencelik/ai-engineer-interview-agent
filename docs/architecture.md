@@ -68,8 +68,8 @@ decisions: [interview-graph](interview-graph.md).
 | --- | --- | --- |
 | Question bank | 72 questions, 8 categories × 3 levels | `data/question_bank/questions.json` |
 | Retrieval index | question embeddings for semantic search | Chroma, `data/chroma` (`index_question_bank`) |
-| Interview checkpoints | every graph step, i.e. candidate answers | SQLite, `data/app/interviews.sqlite` |
-| Ownership | session → (issuer, tenant, subject), deletion state | SQLite, `data/app/interview-owners.sqlite` |
+| Interview checkpoints | every graph step, i.e. candidate answers | SQLite `data/app/interviews.sqlite`, or PostgreSQL with `INTERVIEW_DATABASE_URL` |
+| Ownership | session → (issuer, tenant, subject), deletion state | SQLite `data/app/interview-owners.sqlite`, or PostgreSQL |
 | Market data | job postings → demand per category, trend | `data/market_data` (`run_job_intel`) |
 | Phase 2 dataset | 50 graded samples, blind annotations | `data/evaluation/phase2` |
 | Voice cache | synthesized bank questions (no candidate data) | `data/app/voice-cache` |

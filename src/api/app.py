@@ -53,8 +53,14 @@ async def lifespan(
         app.state, "container_factory", ServiceContainer
     )
     app.state.container = factory()
-    yield
-    app.state.container = None
+    try:
+        yield
+    finally:
+        container = app.state.container
+        app.state.container = None
+        close = getattr(container, "close", None)
+        if callable(close):
+            close()
 
 
 def registered_route_templates(app: FastAPI) -> frozenset[str]:

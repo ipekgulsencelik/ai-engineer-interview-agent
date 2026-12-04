@@ -18,9 +18,9 @@ spec:
   template:
     metadata:
       annotations:
-        # Scale to zero when idle; one instance at most, because interviews
-        # and owners live in SQLite inside the instance (ephemeral: they
-        # reset when the instance stops; docs/deployment.md).
+        # Scale to zero when idle. Interviews live in PostgreSQL, so they
+        # survive; one instance is enough for a demo (the ownership gate is a
+        # PostgreSQL advisory lock, so more instances would also be safe).
         autoscaling.knative.dev/minScale: "0"
         autoscaling.knative.dev/maxScale: "1"
         run.googleapis.com/execution-environment: gen2
@@ -101,6 +101,13 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: groq-api-key
+                  key: latest
+            # Interviews and ownership in PostgreSQL (e.g. Neon): they survive
+            # restarts and scale to zero (docs/deployment.md, step 5).
+            - name: INTERVIEW_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: interview-database-url
                   key: latest
           resources:
             limits:
