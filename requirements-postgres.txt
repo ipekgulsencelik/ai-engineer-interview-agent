@@ -3,7 +3,7 @@
 # Core uv.lock is unchanged; production must compile/pin an environment-specific lock.
 
 # Monitoring persistence (Alembic, SQLAlchemy).
-alembic>=1.14,<2
+alembic>=1.20.1,<2
 SQLAlchemy>=2.0,<3
 psycopg[binary]>=3.2,<4
 
