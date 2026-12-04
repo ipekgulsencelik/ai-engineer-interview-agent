@@ -16,7 +16,11 @@ communicates with JSON over stdout.
 - Parent extraction has a default 12s wall-clock budget (configurable up to 60s).
 - Stdout is consumed through a nonblocking selector in 8 KiB blocks and
   never retained above 128 KiB (limit + 1 byte for overflow detection).
-  Oversized, malformed or unknown JSON messages fail closed.
+  Oversized, malformed or unknown JSON messages fail closed. Replies are
+  encoded explicitly as UTF-8 with Unicode-preserving JSON, so valid
+  supplementary-plane characters are not expanded into escaped surrogate pairs.
+  Protocol tests cover 12,000 supplementary Unicode codepoints, while a
+  separate real-PDF regression covers non-ASCII Latin text.
 - An optional application-owned `threading.Event` provides cooperative
   cancellation polling during reads. Cancellation causes process-group
   termination and direct-child reaping. A pre-set event prevents spawn.
