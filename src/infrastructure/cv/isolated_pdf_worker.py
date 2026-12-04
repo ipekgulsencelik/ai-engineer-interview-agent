@@ -15,6 +15,13 @@ def _apply_limits() -> None:
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
 
 
+def _write_reply(result: dict[str, str]) -> None:
+    """Serialize IPC as UTF-8 without ASCII-escaping valid Unicode text."""
+    payload = json.dumps(result, ensure_ascii=False).encode("utf-8")
+    sys.stdout.buffer.write(payload + b"\\n")
+    sys.stdout.buffer.flush()
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         return 2
@@ -28,12 +35,12 @@ def main() -> int:
         try:
             value = PdfPlumberCVTextExtractor().extract_text(file_path=sys.argv[1])
         except CVResourceLimitError:
-            print(json.dumps({"status": "limit"}))
+            _write_reply({"status": "limit"})
             return 0
         except Exception:  # noqa: BLE001 - no sensitive parser errors on IPC
-            print(json.dumps({"status": "invalid"}))
+            _write_reply({"status": "invalid"})
             return 0
-        print(json.dumps({"status": "ok", "text": value}))
+        _write_reply({"status": "ok", "text": value})
         return 0
     except Exception:  # noqa: BLE001 - never serialize document or traceback
         print(json.dumps({"status": "invalid"}))
