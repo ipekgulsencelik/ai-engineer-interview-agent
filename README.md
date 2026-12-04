@@ -241,3 +241,17 @@ docs/              tasarım ve işletim belgeleri
 - İşletim: [deployment](docs/deployment.md) · [development-guide](docs/development-guide.md) ·
   [enterprise-release-readiness](docs/enterprise-release-readiness.md) ·
   [observability-collector-slo-deployment](docs/observability-collector-slo-deployment.md)
+
+
+## Deneysel PDF metin çıkarımı (Faz 4 güvenlik)
+
+CV analizi varsayılan olarak `CV_PARSER_BACKEND=local` kullanır.
+Yalnızca Linux üzerindeki yerel geliştirme ve test ortamlarında,
+**sentetik PDF dosyalarıyla** `CV_PARSER_BACKEND=isolated_experimental`
+seçilebilir. Windows, staging ve production ortamlarında bu deneysel
+seçenek güvenli biçimde reddedilir.
+
+Bu ayrı süreç gerçek bir güvenlik sandbox'ı değildir. Canlı aday CV'lerinin
+production ortamında işlenmesi; OS/konteyner izolasyonu, yetkilendirme,
+veri silme/saklama, iptal yaşam döngüsü ve sürüm güvenliği tamamlanana kadar
+desteklenmez. Ayrıntılar: [İzole CV Parser](docs/isolated-cv-parser.md).
