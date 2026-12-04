@@ -1,194 +1,232 @@
 # AI Engineer Interview Agent
 
-AI Engineer Interview Agent, adayların teknik mülakat sürecini desteklemek için tasarlanmış bir backend + UI projesidir.
+AI Engineer adayları için **uyarlamalı teknik mülakat ajanı**. CV'nizi okur,
+eksik alanlarınızı ve iş ilanlarının ne istediğini hesaba katarak soru seçer,
+cevaplarınızı rubrikle puanlar, seviyeyi cevaplarınıza göre yükseltip
+düşürür ve mülakat sonunda bir gelişim planı çıkarır. Zayıf olduğunuz
+soruları aralıklı tekrarla yeniden sorar; isterseniz sesli de
+konuşabilirsiniz.
 
-## Quickstart
-
-### 1) Gereksinimler
-- Python **3.11+**
-- `uv` (önerilen) veya `pip`
-
-### 2) Kurulum
-```bash
-uv sync
-```
-
-Alternatif:
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -e .
-```
-
-### 3) Environment ayarları
-`.env` isteğe bağlıdır: hiç yoksa uygulama çevrimdışı demo olarak çalışır
-(anahtar kelime değerlendiricisi, giriş yok, ses yok). Gerekirse örnekten
-kopyalayın ve doldurun:
-
-```bash
-cp .env.example .env
-```
-
-Her ayar `.env.example` içinde açıklamasıyla listelidir. Bilinmeyen bir anahtar
-API'nin açılmasını engeller, bu yüzden adları oradan kopyalayın. En sık
-kullanılan: `GROQ_API_KEY` (https://console.groq.com/keys) ile LLM puanlaması.
-
-> Not: Gerçek production ortamında secret'ları `.env` yerine secret manager ile yönetin.
+| | |
+| --- | --- |
+| **CV analizi** | PDF CV → beceriler, seviye, 8 mülakat alanındaki boşluklar |
+| **Uyarlamalı mülakat** | LangGraph durum makinesi; son 3 puanın ortalaması ≥ 8 ise seviye yükselir, ≤ 4 ise düşer ([interview-graph](docs/interview-graph.md)) |
+| **Soru seçimi** | `0.50 × piyasa + 0.35 × CV boşluğu + 0.15 × seviye uyumu` ([question-selection](docs/question-selection.md)) |
+| **Puanlama** | Rubrik 40/35/25 (teknik doğruluk / derinlik / iletişim); Groq LLM, anahtar yoksa çevrimdışı değerlendirici |
+| **JobIntel** | İş ilanlarından kategori talebi ve trendi ([jobintel](docs/jobintel.md)) |
+| **Mülakat raporu** | Radar grafik, piyasa uyum skoru, gelişim planı ([interview-report](docs/interview-report.md)) |
+| **İlerleme** | Geçmiş mülakatlar, kategori bazlı ilerleme grafiği |
+| **Aralıklı tekrar** | Zayıf sorular 1 / 3 / 7 gün sonra yeniden ([spaced-repetition](docs/spaced-repetition.md)) |
+| **Sesli mod** | Soruyu dinleme, cevabı konuşma, akıcılık geri bildirimi ([voice-interview](docs/voice-interview.md)) |
+| **Değerlendirme** | İnsan puanlayıcı uyumu ve LLM değerlendirici baz çizgisi ([evaluation](docs/evaluation.md)) |
 
 ---
 
-## Uygulamayı Çalıştırma
+## Hızlı başlangıç
 
 ### Docker ile tek komut (API + UI)
+
 ```bash
 docker compose up --build
 ```
 
 - UI: http://localhost:8501 · API: http://localhost:8000/docs
-- Her iki port yalnızca bilgisayarınızın `127.0.0.1` adresinde yayımlanır;
-  ağınızdaki diğer cihazlara açılmaz. Girişsiz demo modunu internete açmayın.
-- `.env` varsa okunur, yoksa demo modunda açılır.
+- `.env` varsa okunur, yoksa çevrimdışı demo modunda açılır.
+- Portlar yalnızca bu makineye (`127.0.0.1`) açılır; demo modunda API'de
+  giriş yoktur.
 - Mülakatlar, indirilen modeller ve arama indeksi Docker volume'lerinde
   saklanır; konteyneri yeniden oluşturmak bunları silmez.
 - Sesli mod için: `docker compose build --build-arg WITH_VOICE=true`, ardından
   `.env` içinde `VOICE_ENABLED=true`.
-- JobIntel çıktısı (`data/market_data/question_weights.json`) host'tan salt
-  okunur bağlanır.
 
 Bu dosya yerel kullanım ve demo içindir; production imajı `Dockerfile.release`.
 
 ### Docker olmadan
-#### API (FastAPI)
+
+Gereksinimler: Python **3.11+** ve [`uv`](https://docs.astral.sh/uv/).
+
+```bash
+uv sync
+```
+
+API:
+
 ```bash
 uv run uvicorn src.api.app:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Swagger:
-- http://localhost:8000/docs
-- http://localhost:8000/redoc
+UI (ayrı bir terminalde):
 
-#### UI (Streamlit)
 ```bash
 uv run streamlit run src/ui/app.py
 ```
 
----
+Sesli modu yerelde kullanacaksanız ses paketlerini kurun ve uygulamayı
+`--no-sync` ile başlatın; düz `uv run` ortamı `uv.lock`'a göre yeniden
+eşitler ve bu paketleri kaldırır:
 
-## Temel API Endpointleri
-
-Base prefix: `/api/v1`
-
-### 1) Health
-`GET /api/v1/health`
-
-Örnek:
 ```bash
-curl -X GET http://localhost:8000/api/v1/health
+uv pip install -r requirements-voice.txt
 ```
 
-### 2) Evaluation
-`POST /api/v1/evaluations`
-
-Örnek:
 ```bash
-curl -X POST http://localhost:8000/api/v1/evaluations \
-  -H "Content-Type: application/json" \
-  -d '{
-    "question": {
-      "id": "q-1",
-      "text": "Explain CAP theorem.",
-      "category": "system_design",
-      "level": "mid",
-      "question_type": "technical",
-      "difficulty": "medium",
-      "skills": ["distributed_systems"],
-      "source": "manual"
-    },
-    "answer": "CAP theorem says consistency, availability, partition tolerance..."
-  }'
+uv run --no-sync uvicorn src.api.app:app --reload --host 127.0.0.1 --port 8000
 ```
 
-### 3) Retrieval (Next Question)
-`POST /api/v1/retrieval/next-question`
+### Ayarlar
 
-Örnek:
+`.env` isteğe bağlıdır. Gerekirse örnekten kopyalayıp doldurun:
+
 ```bash
-curl -X POST http://localhost:8000/api/v1/retrieval/next-question \
-  -H "Content-Type: application/json" \
-  -d '{
-    "query": "python backend concurrency",
-    "current_level": "junior",
-    "top_k": 10
-  }'
+cp .env.example .env
 ```
 
-### 4) Interview Step
-`POST /api/v1/interview/step`
+Her ayar `.env.example` içinde açıklamasıyla listelidir. Bilinmeyen bir
+anahtar API'nin açılmasını engeller, bu yüzden adları oradan kopyalayın.
+En sık kullanılan `GROQ_API_KEY`'dir (https://console.groq.com/keys): cevapları
+LLM ile rubriğe göre puanlar ve CV'den beceri çıkarmayı iyileştirir. Anahtar
+yoksa ikisi de çevrimdışı çalışır (anahtar kelime tabanlı değerlendirici ve
+beceri çıkarıcı).
 
-Örnek:
-```bash
-curl -X POST http://localhost:8000/api/v1/interview/step \
-  -H "Content-Type: application/json" \
-  -d '{
-    "query": "data modeling",
-    "current_level": "mid",
-    "answer": "I would design ..."
-  }'
-```
-
-### 5) CV Analysis
-`POST /api/v1/cv/analyze` (multipart form-data)
-
-Örnek:
-```bash
-curl -X POST http://localhost:8000/api/v1/cv/analyze \
-  -F "file=@/absolute/path/to/cv.pdf"
-```
+> Windows: `.env` dosyasını VS Code'da oluşturun (**New File** → `.env`).
+> PowerShell'de `echo ... > .env` UTF-16 yazar ve dosya okunamaz.
 
 ---
 
-## Test ve Kalite Komutları
+## Arayüz
 
-### Tüm testler
+| Sayfa | Ne yapar |
+| --- | --- |
+| **CV Analysis** | PDF CV yükleyin; kapsanan alanlar, boşluklar ve piyasa talebi. Boşluklara odaklı bir mülakat başlatır. |
+| **Interview** | Uyarlamalı mülakat: neden bu sorunun seçildiği, puan ve geri bildirim, mülakat sonunda rapor. İsteğe bağlı 🎙️ sesli mod. |
+| **My Progress** | Geçmiş mülakatlar, kategori bazlı ilerleme, zamanı gelen tekrar soruları. Giriş gerektirir. |
+| **Benchmark Dashboard** | Anlamsal soru aramasının kategori isabet oranı (`data/benchmark/retrieval_benchmark.json`). |
+
+---
+
+## API
+
+Taban yol `/api/v1`. Tam şema: http://localhost:8000/docs.
+
+| Uç | Ne yapar |
+| --- | --- |
+| `GET /health/` | Canlılık |
+| `POST /cv/analyze` | PDF CV analizi (multipart `file`) |
+| `POST /interview/sessions` | Mülakat başlatır, ilk soruyu döner (`review_due: true` ile tekrar mülakatı) |
+| `POST /interview/sessions/{id}/answers` | Cevabı puanlar, sonraki soruyu döner |
+| `GET /interview/sessions/{id}` | Mülakat özeti (yenilenen sayfa buradan devam eder) |
+| `GET /interview/sessions/{id}/report` | Radar verisi, piyasa uyum skoru, gelişim planı |
+| `DELETE /interview/sessions/{id}` | Mülakatı siler |
+| `GET /interview/sessions` | Kendi mülakat geçmişiniz (giriş gerekir) |
+| `GET /interview/progress` | Kategori bazlı ilerleme (giriş gerekir) |
+| `GET /interview/reviews` | Zamanı gelen tekrar soruları (giriş gerekir) |
+| `GET /market` | JobIntel: kategori talebi ve trend |
+| `POST /evaluations` | Tek bir cevabı puanlar |
+| `POST /retrieval/next-question` | Anlamsal soru araması |
+| `GET /voice/status`, `POST /voice/transcriptions`, `GET /voice/questions/{id}/speech` | Sesli mod (`VOICE_ENABLED=true`) |
+
+Örnek akış (demo modunda, giriş olmadan):
+
 ```bash
-PYTHONPATH=. pytest -q
+API=http://localhost:8000/api/v1
+
+SESSION=$(curl -s -X POST $API/interview/sessions -H "Content-Type: application/json" \
+  -d '{"starting_level": "MID", "max_questions": 2, "focus_categories": ["rag"]}')
+ID=$(echo "$SESSION" | python -c "import sys, json; print(json.load(sys.stdin)['session_id'])")
+
+curl -s -X POST $API/interview/sessions/$ID/answers -H "Content-Type: application/json" \
+  -d '{"answer": "RAG retrieves relevant chunks from a vector store and adds them to the prompt."}'
+
+curl -s $API/interview/sessions/$ID/report
 ```
 
-### Belirli bir test dosyası
-```bash
-PYTHONPATH=. pytest -q tests/domain/normalizers/test_question_category_normalizer.py
+İlk cevap şuna benzer (ilk soru, seçim formülünün bileşenleriyle):
+
+```json
+{
+  "question": {
+    "id": "rag_mid_003",
+    "text": "What is reranking in RAG, and when is it worth the extra latency?",
+    "category": "rag",
+    "selection": {"market": 0.9, "cv_gap": 1.0, "level_fit": 1.0, "final_score": 0.95,
+                  "market_source": "question_bank_prior"}
+  }
+}
 ```
 
-### Lint (ruff)
+Giriş açıkken (`INTERVIEW_AUTH_ENABLED=true`) her istek kısa ömürlü bir
+`Authorization: Bearer` token ister; mülakatlar sahibine bağlıdır ve
+başkasının mülakatı `404` döner ([interview-identity-ownership](docs/interview-identity-ownership.md)).
+`ENV=production` iken yalnızca sahibine bağlı mülakat uçları açıktır
+([production-api-exposure](docs/production-api-exposure.md)).
+
+---
+
+## Komutlar
+
+| Komut | Ne yapar |
+| --- | --- |
+| `uv run python -m src.scripts.index_question_bank` | Soru bankasını anlamsal arama için Chroma'ya indeksler |
+| `uv run python -m src.scripts.run_job_intel` | İş ilanlarından piyasa talebini hesaplar (`data/market_data/question_weights.json`) |
+| `uv run python -m src.scripts.run_interview` | Terminalde mülakat |
+| `uv run python -m src.scripts.run_retrieval_benchmark` | Anlamsal arama kalitesi (kategori isabet oranı) |
+| `uv run streamlit run src/evaluation/phase2/annotate_app.py` | Faz 2: kör insan puanlama aracı ([phase2-annotation](docs/phase2-annotation.md)) |
+| `uv run python -m src.scripts.run_baseline` | Faz 2: puanlayıcı uyumu ve LLM değerlendirici baz çizgisi |
+
+---
+
+## Test ve kalite
+
+```bash
+uv run pytest -q
+```
+
 ```bash
 uv run ruff check .
 ```
 
-### Format kontrolü (ruff)
-```bash
-uv run ruff format --check .
-```
-
-### Type check (pyright)
 ```bash
 uv run pyright
 ```
 
----
-
-## Proje Yapısı (Özet)
-
-- `src/api`: FastAPI route, schema, mapper, dependency
-- `src/application`: use-case/service orchestration
-- `src/domain`: core domain model, policy, validator
-- `src/infrastructure`: provider/adapter/container/repository
-- `src/ui`: Streamlit UI
-- `tests`: test suite
+CI her push'ta ruff, pyright ve testlerin yanında PostgreSQL, gözlemlenebilirlik
+ve sürüm güvenliği kontrollerini çalıştırır. `tests/import_health`, `src/`
+altındaki her modülün import edildiğini doğrular.
 
 ---
 
-## Faydalı Geliştirme Notları
+## Mimari
 
-- Projede `pytest` için `pythonpath = ["."]` ayarı bulunuyor.
-- API için önerilen giriş noktası `src.api.app:app`.
-- Ortam değişkenlerini düzenlerken `src/config/settings.py` ile uyumlu değerler verin.
+Katmanlar `api → application → domain`, dış dünya `infrastructure` içinde;
+bileşenler `ServiceContainer`'da bir araya gelir. Ayrıntılar ve akış
+diyagramları: [docs/architecture.md](docs/architecture.md).
+
+```text
+src/
+  api/             FastAPI uçları, şemalar, güvenlik ara katmanları
+  application/     servisler, LangGraph mülakat grafiği, portlar
+  domain/          varlıklar, puanlama, kurallar (dış bağımlılık yok)
+  infrastructure/  Groq, Chroma, SQLite, konuşma sağlayıcıları, container
+  evaluation/      Faz 2 değerlendirme, veri seti yönetimi, raporlama
+  ui/              Streamlit sayfaları ve bileşenleri
+data/              soru bankası, piyasa verisi, benchmark ve Faz 2 veri seti
+docs/              tasarım ve işletim belgeleri
+```
+
+## Belgeler
+
+- Mülakat: [question-selection](docs/question-selection.md) ·
+  [interview-graph](docs/interview-graph.md) ·
+  [interview-report](docs/interview-report.md) ·
+  [spaced-repetition](docs/spaced-repetition.md) ·
+  [voice-interview](docs/voice-interview.md) · [jobintel](docs/jobintel.md)
+- Değerlendirme: [evaluation](docs/evaluation.md) ·
+  [phase2-annotation](docs/phase2-annotation.md)
+- Güvenlik: [interview-identity-ownership](docs/interview-identity-ownership.md) ·
+  [interview-streamlit-oidc-bridge](docs/interview-streamlit-oidc-bridge.md) ·
+  [production-api-exposure](docs/production-api-exposure.md) ·
+  [candidate-admission-limits](docs/candidate-admission-limits.md) ·
+  [interview-erasure-retention](docs/interview-erasure-retention.md)
+- İşletim: [development-guide](docs/development-guide.md) ·
+  [enterprise-release-readiness](docs/enterprise-release-readiness.md) ·
+  [observability-collector-slo-deployment](docs/observability-collector-slo-deployment.md)
