@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import streamlit as st
 
+from src.config.environment import is_production_environment
+from src.config.settings import settings
+
 from src.ui.constants.navigation import (
     NAVIGATION_LABEL,
-    NAVIGATION_OPTIONS,
+    navigation_options,
     NAVIGATION_REQUEST_KEY,
     NAVIGATION_STATE_KEY,
     SIDEBAR_TITLE,
@@ -36,8 +39,14 @@ class Sidebar:
             SIDEBAR_TITLE,
         )
 
+        options = navigation_options(production=is_production_environment(settings.ENV))
+        # A remembered or requested page that is not offered here (e.g. a CV
+        # link opened in production) falls back to the first page.
+        if st.session_state.get(NAVIGATION_STATE_KEY) not in (None, *options):
+            del st.session_state[NAVIGATION_STATE_KEY]
+
         return sidebar.radio(
             NAVIGATION_LABEL,
-            NAVIGATION_OPTIONS,
+            options,
             key=NAVIGATION_STATE_KEY,
         )

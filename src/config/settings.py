@@ -290,6 +290,11 @@ class Settings(BaseSettings):
     # Farklı retrieval dataset'leri için farklı collection'lar kullanılabilir.
     CHROMA_COLLECTION_NAME: str = "questions"
 
+    # Semantic question retrieval (embeddings + Chroma). Off: questions are
+    # chosen by the rules and the priority formula only, and the embedding
+    # model is never loaded (smaller, faster cloud instances).
+    SEMANTIC_RETRIEVAL_ENABLED: bool = True
+
     # ---------------------------------------------------------
     # EMBEDDING MODEL NAME
     # ---------------------------------------------------------

@@ -1,0 +1,85 @@
+name: Deploy to Cloud Run
+
+# Builds the image, pushes it to Artifact Registry and deploys
+# deploy/cloudrun/service.yaml after CI passes on main, or on demand.
+# Skipped until the repository variables in docs/deployment.md are set.
+# Authenticates with Workload Identity Federation: no key is stored in GitHub.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-cloudrun
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      vars.GCP_PROJECT_ID != '' &&
+      (github.event_name == 'workflow_dispatch' ||
+       github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    environment: cloud-run
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION || 'europe-west1' }}
+      SERVICE: ${{ vars.CLOUD_RUN_SERVICE || 'interview-agent' }}
+      REPOSITORY: ${{ vars.ARTIFACT_REPOSITORY || 'interview-agent' }}
+      RUNTIME_SERVICE_ACCOUNT: ${{ vars.GCP_RUNTIME_SERVICE_ACCOUNT }}
+      OAUTH_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_CLIENT_ID }}
+    steps:
+      - name: Checkout the tested commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Build and push the image
+        id: image
+        env:
+          COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          image="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/interview-agent:${COMMIT}"
+          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+          docker build --tag "$image" .
+          docker push "$image"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+
+      - name: Render the service definition
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+        run: |
+          envsubst '${SERVICE} ${REGION} ${IMAGE} ${RUNTIME_SERVICE_ACCOUNT} ${OAUTH_CLIENT_ID}' \
+            < deploy/cloudrun/service.yaml > service.rendered.yaml
+          if grep -n '\${' service.rendered.yaml; then
+            echo "Unrendered placeholder in service.rendered.yaml" >&2
+            exit 1
+          fi
+
+      - name: Deploy
+        run: gcloud run services replace service.rendered.yaml --region "$REGION" --quiet
+
+      - name: Smoke test
+        run: |
+          url=$(gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)')
+          curl --fail --silent --show-error --retry 10 --retry-delay 6 --retry-all-errors \
+            "$url/_stcore/health"
+          echo "Deployed: $url" >> "$GITHUB_STEP_SUMMARY"

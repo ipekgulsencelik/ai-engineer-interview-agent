@@ -23,6 +23,18 @@ NAVIGATION_OPTIONS: Final[list[NavigationPage]] = [
     NavigationPage.BENCHMARK_DASHBOARD,
 ]
 
+# Pages whose API routes production denies (CV upload, local benchmark tool;
+# docs/production-api-exposure.md), so they are not offered there.
+PRODUCTION_HIDDEN_PAGES: Final[frozenset[NavigationPage]] = frozenset(
+    {NavigationPage.CV_ANALYSIS, NavigationPage.BENCHMARK_DASHBOARD}
+)
+
+
+def navigation_options(*, production: bool) -> list[NavigationPage]:
+    if not production:
+        return list(NAVIGATION_OPTIONS)
+    return [page for page in NAVIGATION_OPTIONS if page not in PRODUCTION_HIDDEN_PAGES]
+
 # st.session_state key of the navigation radio.
 NAVIGATION_STATE_KEY: Final[str] = "navigation"
 

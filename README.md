@@ -43,6 +43,12 @@ docker compose up --build
 
 Bu dosya yerel kullanım ve demo içindir; production imajı `Dockerfile.release`.
 
+### Bulutta (Google Cloud Run)
+
+API ve arayüz tek bir Cloud Run servisinde iki konteyner olarak çalışır;
+Google ile giriş, Secret Manager ve GitHub Actions'tan anahtarsız dağıtım.
+Adım adım kurulum: [docs/deployment.md](docs/deployment.md).
+
 ### Docker olmadan
 
 Gereksinimler: Python **3.11+** ve [`uv`](https://docs.astral.sh/uv/).
@@ -229,6 +235,6 @@ docs/              tasarım ve işletim belgeleri
   [production-api-exposure](docs/production-api-exposure.md) ·
   [candidate-admission-limits](docs/candidate-admission-limits.md) ·
   [interview-erasure-retention](docs/interview-erasure-retention.md)
-- İşletim: [development-guide](docs/development-guide.md) ·
+- İşletim: [deployment](docs/deployment.md) · [development-guide](docs/development-guide.md) ·
   [enterprise-release-readiness](docs/enterprise-release-readiness.md) ·
   [observability-collector-slo-deployment](docs/observability-collector-slo-deployment.md)
