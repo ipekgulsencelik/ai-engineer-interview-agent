@@ -8,15 +8,7 @@ from src.infrastructure.loaders.benchmark_dataset_loader import (
 from src.application.services.retrieval_benchmark_service import (
     RetrievalBenchmarkService,
 )
-from src.application.services.semantic_question_retrieval_service import (
-    SemanticQuestionRetrievalService,
-)
-from src.infrastructure.embedding.sentence_transformer_embedding_provider import (
-    SentenceTransformerEmbeddingProvider,
-)
-from src.infrastructure.vector_stores.chroma.chroma_question_vector_store import (
-    ChromaQuestionVectorStore,
-)
+from src.infrastructure.containers.service_container import ServiceContainer
 from src.ui.models.benchmark_dashboard_result import (
     BenchmarkDashboardResult,
 )
@@ -35,10 +27,8 @@ class BenchmarkDashboardService:
             ),
         )
 
-        retrieval_service = SemanticQuestionRetrievalService(
-            embedding_provider=SentenceTransformerEmbeddingProvider(),
-            vector_store=ChromaQuestionVectorStore(),
-        )
+        # The app's own wiring (embedding model, Chroma index, settings).
+        retrieval_service = ServiceContainer().question_retrieval_service
 
         benchmark_service = RetrievalBenchmarkService(
             retrieval_service=retrieval_service,

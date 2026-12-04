@@ -1,16 +1,22 @@
 from __future__ import annotations
 
-from src.domain.schemas.interview_trace_schema import (
+from typing import TYPE_CHECKING
+
+from src.application.validation.interview_trace_schema import (
     NON_EMPTY_TRACE_STRING_RULE,
     NON_NEGATIVE_INTEGER_RULE,
     NON_NEGATIVE_LATENCY_RULE,
 )
-from src.application.observability.interview_trace import (
-    InterviewTrace,
-)
 from src.domain.validation.base_schema_validator import (
     BaseSchemaValidator,
 )
+
+# Annotations only: importing at runtime would be circular (the entity
+# validates itself with this class).
+if TYPE_CHECKING:
+    from src.application.observability.interview_trace import (
+        InterviewTrace,
+    )
 
 
 class InterviewTraceValidator(

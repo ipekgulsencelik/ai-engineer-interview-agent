@@ -1,4 +1,4 @@
-from src.domain.constants.scoring.aliases import Score
+from src.domain.constants.aliases import Score
 
 DEFAULT_DIFFICULTY_SCORE: Score = 0.7
 DEFAULT_FATIGUE_SCORE: Score = 1.0

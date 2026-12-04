@@ -15,10 +15,5 @@ class BenchmarkScoringContextBuilder:
 
     @staticmethod
     def build() -> ScoringContext:
-        return ScoringContext(
-            current_level=Level.MID,
-            cv_skills=[],
-            asked_question_ids=[],
-            recent_scores=[],
-            weak_areas=[],
-        )
+        # Neutral context: no CV, nothing asked yet, no weak areas.
+        return ScoringContext(current_level=Level.MID)
