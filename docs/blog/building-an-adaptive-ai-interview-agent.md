@@ -145,8 +145,9 @@ were often not the obvious ones:
 - Run the Phase 2 annotation with three raters and publish the human-LLM
   agreement.
 - Fine-tune a smaller grader only if the baseline shows room to improve.
-- Deploy: the container image works today, but it is 8.8 GB because PyPI
-  torch ships CUDA libraries that this CPU-only app never uses.
+- Deploy to Cloud Run. The image went from 8.8 GB to 2.3 GB by installing
+  the CPU build of torch instead of PyPI's default, which ships CUDA
+  libraries this CPU-only app never uses; `uv.lock` stays unchanged.
 
 The code, the decisions and the documents behind each section are in this
 repository; [architecture](../architecture.md) is the map.
