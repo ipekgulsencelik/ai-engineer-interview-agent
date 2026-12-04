@@ -3,6 +3,7 @@
 #
 #   docker compose up --build                  # API :8000, UI :8501
 #   docker compose build --build-arg WITH_VOICE=true
+#   docker compose build --build-arg TORCH_VARIANT=cuda   # GPU torch from uv.lock
 
 # ---- builder: resolve the locked environment once ---------------------------
 FROM python:3.11-slim AS builder
@@ -17,8 +18,28 @@ WORKDIR /app
 
 # Dependencies only, so code changes do not reinstall them.
 COPY pyproject.toml uv.lock README.md ./
+
+# torch from PyPI on Linux ships the CUDA libraries (~5 GB), but the app only
+# runs on CPU (embeddings, Whisper int8). TORCH_VARIANT=cpu (default) installs
+# every locked dependency except torch and its GPU packages, then the CPU
+# build of the same torch version. TORCH_VARIANT=cuda keeps the lock as is.
+ARG TORCH_VARIANT=cpu
+ARG TORCH_VERSION=2.11.0
+ARG GPU_PACKAGES="torch triton cuda-bindings cuda-pathfinder cuda-toolkit \
+    nvidia-cublas nvidia-cuda-cupti nvidia-cuda-nvrtc nvidia-cuda-runtime \
+    nvidia-cudnn-cu13 nvidia-cufft nvidia-cufile nvidia-curand nvidia-cusolver \
+    nvidia-cusparse nvidia-cusparselt-cu13 nvidia-nccl-cu13 nvidia-nvjitlink \
+    nvidia-nvshmem-cu13 nvidia-nvtx"
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev --no-install-project
+    if [ "$TORCH_VARIANT" = "cpu" ]; then \
+        uv sync --frozen --no-dev --no-install-project \
+            $(printf -- '--no-install-package %s ' $GPU_PACKAGES) \
+        && uv pip install --python /app/.venv/bin/python --no-deps \
+            --index-url https://download.pytorch.org/whl/cpu \
+            "torch==${TORCH_VERSION}+cpu"; \
+    else \
+        uv sync --frozen --no-dev --no-install-project; \
+    fi
 
 # Optional voice mode packages (faster-whisper, piper); uv.lock is unchanged.
 ARG WITH_VOICE=false

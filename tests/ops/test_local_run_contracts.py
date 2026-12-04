@@ -92,3 +92,22 @@ def test_dependabot_does_not_jump_the_python_version() -> None:
     ignored = {i["dependency-name"]: set(i["update-types"]) for i in docker["ignore"]}
 
     assert ignored["python"] == {"version-update:semver-major", "version-update:semver-minor"}
+
+
+def test_cpu_torch_image_follows_uv_lock() -> None:
+    """The CPU torch build must match the locked torch and skip exactly its
+    GPU packages; a lock update that changes either must update the image."""
+    import re
+    import tomllib
+
+    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+    packages = {p["name"]: p for p in lock["package"]}
+    gpu = {n for n in packages if n.startswith(("nvidia-", "cuda-")) or n == "triton"}
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+
+    version = re.search(r"ARG TORCH_VERSION=(\S+)", dockerfile)
+    listed = re.search(r'ARG GPU_PACKAGES="([^"]+)"', dockerfile)
+    assert version and listed
+    assert version.group(1) == packages["torch"]["version"]
+    assert set(listed.group(1).replace("\\", " ").split()) == gpu | {"torch"}
+    assert "ARG TORCH_VARIANT=cpu" in dockerfile

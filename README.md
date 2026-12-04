@@ -38,6 +38,8 @@ docker compose up --build
   saklanır; konteyneri yeniden oluşturmak bunları silmez.
 - Sesli mod için: `docker compose build --build-arg WITH_VOICE=true`, ardından
   `.env` içinde `VOICE_ENABLED=true`.
+- İmaj torch'un CPU sürümüyle kurulur (~2,3 GB). GPU'lu torch için:
+  `docker compose build --build-arg TORCH_VARIANT=cuda`.
 
 Bu dosya yerel kullanım ve demo içindir; production imajı `Dockerfile.release`.
 
