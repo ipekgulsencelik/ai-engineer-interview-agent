@@ -197,3 +197,41 @@ def test_cancellation_after_stdout_eof_interrupts_worker_wait(
     finally:
         trigger.join(timeout=3)
     assert closed_path.exists()
+
+
+def test_worker_protocol_preserves_supplementary_unicode_in_utf8(
+    capsysbinary: pytest.CaptureFixture[bytes],
+) -> None:
+    import json
+
+    from src.infrastructure.cv.isolated_pdf_worker import _write_reply
+
+    value = "\\U00020000" * 12_000
+    _write_reply({"status": "ok", "text": value})
+    payload = capsysbinary.readouterr().out
+    assert len(payload) <= MAX_WORKER_OUTPUT_BYTES
+    assert json.loads(payload)["text"] == value
+
+
+def test_parent_accepts_bounded_supplementary_unicode_response(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    value = "\\U00020000" * 12_000
+    source = (
+        "import json,sys; "
+        "sys.stdout.buffer.write(json.dumps("
+        "{'status':'ok','text':'\\\\U00020000' * 12000}, "
+        "ensure_ascii=False).encode('utf-8'))"
+    )
+    extractor, path = _fake_worker(tmp_path, monkeypatch, source)
+    assert extractor.extract_text(file_path=path) == value
+
+
+def test_real_pdf_with_non_ascii_text_works_in_isolated_parser(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "unicode-cv.pdf"
+    path.write_bytes(text_pdf(["Résumé café naïve"]))
+    result = IsolatedCVTextExtractor().extract_text(file_path=path)
+    assert "Résumé" in result
+    assert "café" in result
