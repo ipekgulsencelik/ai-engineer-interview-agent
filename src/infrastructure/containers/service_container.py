@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from functools import cached_property
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from src.application.ports.llm_client import LLMClient
 from src.application.ports.speech import SpeechToText, TextToSpeech
@@ -83,6 +83,7 @@ class ServiceContainer:
         interview_ownership_db_path: Path | str | None = None,
         candidate_admission_enabled: bool | None = None,
         candidate_admission_db_path: Path | str | None = None,
+        cv_parser_backend: Literal["local", "isolated_experimental"] | None = None,
         voice_enabled: bool | None = None,
         speech_to_text_providers: Sequence[SpeechToText] | None = None,
         text_to_speech_providers: Sequence[TextToSpeech] | None = None,
@@ -138,6 +139,18 @@ class ServiceContainer:
             if candidate_admission_db_path is None
             else candidate_admission_db_path
         )
+        self._cv_parser_backend = (
+            settings.CV_PARSER_BACKEND
+            if cv_parser_backend is None
+            else cv_parser_backend
+        )
+        if self._cv_parser_backend not in {"local", "isolated_experimental"}:
+            raise ValueError("Unsupported CV parser backend")
+        if self._cv_parser_backend == "isolated_experimental" and (
+            settings.ENV.strip().lower()
+            not in {"development", "dev", "local", "test", "testing"}
+        ):
+            raise RuntimeError("Experimental CV parsing is development-only")
         self.voice_enabled = settings.VOICE_ENABLED if voice_enabled is None else voice_enabled
         self._stt_providers = speech_to_text_providers
         self._tts_providers = text_to_speech_providers
@@ -301,6 +314,7 @@ class ServiceContainer:
         return CVContainer(
             llm_client=self.llm_client if self.has_llm else None,
             market_ranking=self.market_weights.ranked_categories,
+            parser_backend=self._cv_parser_backend,
         )
 
     @cached_property

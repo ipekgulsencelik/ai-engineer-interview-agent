@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
 from functools import cached_property
+from typing import Literal
 
 from src.application.parsers.candidate_profile_response_parser import (
     CandidateProfileResponseParser,
@@ -15,6 +17,7 @@ from src.application.services.cv_analysis_orchestration_service import (
 from src.application.services.cv_gap_analysis_service import (
     CVGapAnalysisService,
 )
+from src.config.settings import settings
 from src.infrastructure.containers.base_container import BaseContainer
 from src.infrastructure.extractors.fallback_skill_extractor import (
     FallbackSkillExtractor,
@@ -41,12 +44,29 @@ class CVContainer(BaseContainer):
         *,
         llm_client: LLMClient | None = None,
         market_ranking: Callable[[], tuple[str, ...] | None] | None = None,
+        parser_backend: Literal["local", "isolated_experimental"] = "local",
     ) -> None:
+        if parser_backend not in {"local", "isolated_experimental"}:
+            raise ValueError("Unsupported CV parser backend")
+        if parser_backend == "isolated_experimental":
+            if settings.ENV.strip().lower() not in {
+                "development", "dev", "local", "test", "testing"
+            }:
+                raise RuntimeError("Experimental CV parsing is development-only")
+            if sys.platform != "linux":
+                raise RuntimeError("Experimental CV parsing requires Linux")
         self._llm_client = llm_client
         self._market_ranking = market_ranking
+        self._parser_backend = parser_backend
 
     @cached_property
     def cv_text_extractor(self) -> CVTextExtractor:
+        if self._parser_backend == "isolated_experimental":
+            from src.infrastructure.cv.isolated_cv_text_extractor import (
+                IsolatedCVTextExtractor,
+            )
+
+            return IsolatedCVTextExtractor()
         # Imported lazily: pdfplumber is only needed when a CV is uploaded.
         from src.infrastructure.cv.pdfplumber_cv_text_extractor import (
             PdfPlumberCVTextExtractor,
