@@ -18,7 +18,7 @@ def _apply_limits() -> None:
 def _write_reply(result: dict[str, str]) -> None:
     """Serialize IPC as UTF-8 without ASCII-escaping valid Unicode text."""
     payload = json.dumps(result, ensure_ascii=False).encode("utf-8")
-    sys.stdout.buffer.write(payload + b"\\n")
+    sys.stdout.buffer.write(payload)
     sys.stdout.buffer.flush()
 
 
