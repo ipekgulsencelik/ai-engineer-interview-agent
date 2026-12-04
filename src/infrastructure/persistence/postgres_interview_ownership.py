@@ -17,6 +17,7 @@ Needs the optional packages in requirements-postgres.txt.
 
 from __future__ import annotations
 
+import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -69,6 +70,7 @@ class PostgresInterviewOwnershipRepository:
         *,
         clock: Callable[[], float] = time.time,
         pool_size: int = 8,
+        timeout: float = 120.0,
     ) -> None:
         if not database_url.strip():
             raise InterviewOwnershipError("ownership database URL is required")
@@ -81,12 +83,27 @@ class PostgresInterviewOwnershipRepository:
             ) from exc
         self._errors: tuple[type[BaseException], ...] = (psycopg.Error,)
         self._clock = clock
+        self._timeout = timeout
+        # Operations of this process queue here, not on database connections,
+        # so at most one connection per process waits for the advisory lock.
+        self._local_gate = threading.Lock()
         try:
             self._pool = register(
                 ConnectionPool(
                     conninfo=database_url,
                     min_size=1,
                     max_size=pool_size,
+                    kwargs={"autocommit": True},
+                    open=True,
+                )
+            )
+            # The gate has its own connection: the holder's queries (bind,
+            # is_owner, ...) use self._pool, which waiters never occupy.
+            self._gate_pool = register(
+                ConnectionPool(
+                    conninfo=database_url,
+                    min_size=0,
+                    max_size=1,
                     kwargs={"autocommit": True},
                     open=True,
                 )
@@ -100,6 +117,7 @@ class PostgresInterviewOwnershipRepository:
             raise InterviewOwnershipError("ownership store unavailable") from exc
 
     def close(self) -> None:
+        self._gate_pool.close()
         self._pool.close()
 
     @contextmanager
@@ -107,23 +125,34 @@ class PostgresInterviewOwnershipRepository:
         """Global gate: no authorized graph work races deletion, across
         processes and instances.
 
-        A transaction-level advisory lock held by an open transaction for the
-        whole operation: it stays on one server connection even behind a
-        transaction-mode pooler (Neon's pooled endpoint, PgBouncer), where a
-        session-level lock could be released on a different connection.
-        Commit or rollback releases it, also when the operation fails.
+        In this process, operations first queue on a thread lock, so waiting
+        never occupies database connections that the holder needs for its own
+        queries. The holder then takes the gate's dedicated connection and a
+        transaction-level advisory lock held by an open transaction: it stays
+        on one server connection even behind a transaction-mode pooler
+        (Neon's pooled endpoint, PgBouncer), where a session-level lock could
+        be released on a different connection. Commit or rollback releases
+        it, also when the operation fails. The lock is not reentrant.
         """
+        if not self._local_gate.acquire(timeout=self._timeout):
+            raise InterviewOwnershipError("interview operation lock unavailable")
         try:
-            with self._pool.connection(timeout=120.0) as conn, conn.transaction():
-                conn.execute("SET LOCAL lock_timeout = '120s'")
-                conn.execute("SELECT pg_advisory_xact_lock(%s)", (_OPERATION_LOCK,))
-                yield
-        except self._errors as exc:
-            raise InterviewOwnershipError("interview operation lock unavailable") from exc
-        except Exception as exc:  # noqa: BLE001 - pool timeout
-            if type(exc).__name__ == "PoolTimeout":
+            try:
+                with (
+                    self._gate_pool.connection(timeout=self._timeout) as conn,
+                    conn.transaction(),
+                ):
+                    conn.execute("SET LOCAL lock_timeout = '120s'")
+                    conn.execute("SELECT pg_advisory_xact_lock(%s)", (_OPERATION_LOCK,))
+                    yield
+            except self._errors as exc:
                 raise InterviewOwnershipError("interview operation lock unavailable") from exc
-            raise
+            except Exception as exc:  # noqa: BLE001 - pool timeout
+                if type(exc).__name__ == "PoolTimeout":
+                    raise InterviewOwnershipError("interview operation lock unavailable") from exc
+                raise
+        finally:
+            self._local_gate.release()
 
     def bind(self, *, session_id: str, principal: VerifiedInterviewPrincipal) -> bool:
         _validate_session_id(session_id)

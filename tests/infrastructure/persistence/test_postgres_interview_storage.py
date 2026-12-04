@@ -200,3 +200,33 @@ def test_checkpointer_is_set_up_before_any_operation_gate() -> None:
     # be created, and set up, inside it).
     assert container.interview_deletion.sweep(cutoff=-1).erased == 0
     container.close()
+
+
+def test_concurrent_gated_operations_do_not_starve_the_holder() -> None:
+    """Waiting operations must not take the connections the gate holder
+    needs: with one shared pool, pool_size concurrent operations (holder plus
+    waiters) left the holder unable to run bind() inside the gate."""
+    from src.infrastructure.persistence.postgres_interview_ownership import (
+        PostgresInterviewOwnershipRepository,
+    )
+
+    owners = PostgresInterviewOwnershipRepository(database_url(), pool_size=2, timeout=5.0)
+    errors: list[Exception] = []
+
+    def operation(index: int) -> None:
+        try:
+            with owners.exclusive():  # as start_interview does
+                assert owners.bind(session_id=f"s{index}", principal=principal())
+                assert owners.is_owner(session_id=f"s{index}", principal=principal())
+        except Exception as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    threads = [threading.Thread(target=operation, args=(i,)) for i in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=30)
+
+    assert not any(thread.is_alive() for thread in threads)
+    assert errors == []
+    assert len(owners.active_sessions(principal=principal(), limit=50)) == 8
